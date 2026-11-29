@@ -115,7 +115,7 @@
         <mssqlVersion>13.6.2.jre11</mssqlVersion>
         <oracleDBVersion>23.26.4.0.0</oracleDBVersion>
         <mongoDBVersion>3.12.14</mongoDBVersion>
-        <redisDBVersion>8.0.2</redisDBVersion>
+        <redisDBVersion>8.1.0</redisDBVersion>
         <couchBaseVersion>3.13.1</couchBaseVersion>
         <appiumVersion>11.0.0</appiumVersion>
         <mockito.version>5.24.0</mockito.version>
