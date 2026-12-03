@@ -117,7 +117,7 @@
         <mongoDBVersion>3.12.14</mongoDBVersion>
         <redisDBVersion>8.1.0</redisDBVersion>
         <couchBaseVersion>3.13.1</couchBaseVersion>
-        <appiumVersion>11.0.0</appiumVersion>
+        <appiumVersion>11.1.0</appiumVersion>
         <mockito.version>5.25.0</mockito.version>
         <onnxRuntimeVersion>1.32.0</onnxRuntimeVersion>
         <djlTokenizersVersion>0.40.0</djlTokenizersVersion>
