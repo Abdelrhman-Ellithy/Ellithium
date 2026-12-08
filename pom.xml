@@ -120,7 +120,7 @@
         <appiumVersion>11.0.0</appiumVersion>
         <mockito.version>5.25.0</mockito.version>
         <onnxRuntimeVersion>1.32.0</onnxRuntimeVersion>
-        <djlTokenizersVersion>0.40.0</djlTokenizersVersion>
+        <djlTokenizersVersion>0.41.0</djlTokenizersVersion>
         <installToLocalRepository>mvn clean install -DskipTests</installToLocalRepository>
         <publishJavaDocs>mvn resources:resources javadoc:javadoc scm-publish:publish-scm</publishJavaDocs>
         <deployToMavenCentral>
