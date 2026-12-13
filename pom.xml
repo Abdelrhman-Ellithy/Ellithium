@@ -116,7 +116,7 @@
         <oracleDBVersion>23.26.4.0.0</oracleDBVersion>
         <mongoDBVersion>3.12.14</mongoDBVersion>
         <redisDBVersion>8.1.0</redisDBVersion>
-        <couchBaseVersion>3.13.1</couchBaseVersion>
+        <couchBaseVersion>3.13.2</couchBaseVersion>
         <appiumVersion>11.1.0</appiumVersion>
         <mockito.version>5.25.0</mockito.version>
         <onnxRuntimeVersion>1.32.0</onnxRuntimeVersion>
