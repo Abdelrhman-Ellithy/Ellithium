@@ -97,7 +97,7 @@
         <CSV>1.14.1</CSV>
         <ApachePOI>5.5.1</ApachePOI>
         <restversion>7.0.0</restversion>
-        <ApachePOI>6.0.0</ApachePOI>
+        <ApachePOI>6.0.1</ApachePOI>
         <restversion>6.3.0</restversion>
         <Cucumber>8.1.0</Cucumber>
         <cucumberTsetNG>8.1.0</cucumberTsetNG>
