@@ -152,6 +152,16 @@ public class EnvironmentTest {
     }
 
     @Test
+    public void aNewEnvironmentIsEmptyAndHasNoFileYet() {
+        Environment fresh = new Environment(envName + "_fresh");
+        Assert.assertFalse(new File(fresh.path()).exists());
+        Assert.assertNull(fresh.get("a"));
+        Assert.assertFalse(fresh.has("a"));
+        Assert.assertTrue(fresh.keys().isEmpty());
+        fresh.remove("a");
+    }
+
+    @Test
     public void testMetadata() {
         Assert.assertEquals(env.name(), envName);
         Assert.assertTrue(env.path().contains(envName + ".json"));

@@ -35,7 +35,7 @@ public class JsonHelper {
 
         if (!jsonFile.exists()) {
             log("JSON file does not exist: ", LogLevel.ERROR, filePath);
-            return data;
+            throw new FileHelperException("JSON file does not exist: " + filePath);
         }
 
         log("Attempting to read JSON data from file: ", LogLevel.INFO_BLUE, filePath);
@@ -63,6 +63,7 @@ public class JsonHelper {
             } catch (IOException | JsonSyntaxException e) {
                 log("Failed to read JSON file: ", LogLevel.ERROR, filePath);
                 Reporter.log("Root Cause: ", LogLevel.ERROR, e.getMessage());
+                throw FileHelperException.of("Failed to read JSON file: " + filePath, e);
             }
         }
         return data;
@@ -124,6 +125,7 @@ public class JsonHelper {
                 } catch (IOException e) {
                     log("Failed to create JSON file: ", LogLevel.ERROR, filePath);
                     Reporter.log("Root Cause: ", LogLevel.ERROR, e.getCause() != null ? e.getCause().toString() : e.toString());
+                    throw FileHelperException.of("Failed to create JSON file: " + filePath, e);
                 }
             }
 
@@ -153,6 +155,7 @@ public class JsonHelper {
             } catch (IOException e) {
                 log("Failed to write JSON file: ", LogLevel.ERROR, filePath);
                 Reporter.log("Root Cause: ", LogLevel.ERROR, e.getCause() != null ? e.getCause().toString() : e.toString());
+                throw FileHelperException.of("Failed to write JSON file: " + filePath, e);
             }
         }
     }
@@ -167,7 +170,7 @@ public class JsonHelper {
         File jsonFile = new File(filePath );
         if (!jsonFile.exists()) {
             log("JSON file does not exist: ", LogLevel.ERROR, filePath);
-            return null;
+            throw new FileHelperException("JSON file does not exist: " + filePath);
         }
         log("Reading value for key: " + key + " from JSON file: ", LogLevel.INFO_BLUE, filePath);
         synchronized (getFileLock(filePath)) {
@@ -188,11 +191,11 @@ public class JsonHelper {
             } catch (FileNotFoundException e) {
                 log("Failed to find JSON file: ", LogLevel.ERROR, filePath);
                 Reporter.log("Root Cause: ",LogLevel.ERROR,e.getCause() != null ? e.getCause().toString() : e.toString());
-                return null;
+                throw FileHelperException.of("Failed to find JSON file: " + filePath, e);
             } catch (IOException | JsonSyntaxException e) {
                 log("Failed to read JSON file: ", LogLevel.ERROR, filePath);
                 Reporter.log("Root Cause: ",LogLevel.ERROR,e.getCause() != null ? e.getCause().toString() : e.toString());
-                return null;
+                throw FileHelperException.of("Failed to read JSON file: " + filePath, e);
             }
         }
     }
@@ -218,6 +221,7 @@ public class JsonHelper {
                 } catch (IOException e) {
                     log("Failed to create JSON file: ", LogLevel.ERROR, filePath);
                     Reporter.log("Root Cause: ",LogLevel.ERROR,e.getCause() != null ? e.getCause().toString() : e.toString());
+                    throw FileHelperException.of("Failed to create JSON file: " + filePath, e);
                 }
             }
             log("Setting value for key: " + key + " in JSON file: ", LogLevel.INFO_BLUE, filePath);
@@ -246,6 +250,7 @@ public class JsonHelper {
             } catch (IOException e) {
                 log("Failed to update JSON file: ", LogLevel.ERROR, filePath);
                 Reporter.log("Root Cause: ",LogLevel.ERROR,e.getCause() != null ? e.getCause().toString() : e.toString());
+                throw FileHelperException.of("Failed to update JSON file: " + filePath, e);
             }
         }
     }
@@ -314,7 +319,7 @@ public class JsonHelper {
         File jsonFile = new File(filePath );
         if (!jsonFile.exists()) {
             log("JSON file does not exist: ", LogLevel.ERROR, filePath);
-            return Collections.emptyMap();
+            throw new FileHelperException("JSON file does not exist: " + filePath);
         }
 
         log("Attempting to read nested JSON data from file: ", LogLevel.INFO_BLUE, filePath);
@@ -331,12 +336,11 @@ public class JsonHelper {
             } catch (FileNotFoundException e) {
                 log("Failed to find JSON file: ", LogLevel.ERROR, filePath);
                 Reporter.log("Root Cause: ", LogLevel.ERROR, e.getCause() != null ? e.getCause().toString() : e.getMessage());
-                return Collections.emptyMap();
-
+                throw FileHelperException.of("Failed to find JSON file: " + filePath, e);
             } catch (IOException | JsonSyntaxException e) {
                 log("Failed to read JSON file: ", LogLevel.ERROR, filePath);
                 Reporter.log("Root Cause: ", LogLevel.ERROR, e.getCause() != null ? e.getCause().toString() : e.getMessage());
-                return Collections.emptyMap();
+                throw FileHelperException.of("Failed to read JSON file: " + filePath, e);
             }
         }
     }
@@ -392,7 +396,7 @@ public class JsonHelper {
 
         if (!file1.exists() || !file2.exists()) {
             log("One or both JSON files do not exist.", LogLevel.ERROR, filePath1 + ", " + filePath2);
-            return false;
+            throw new FileHelperException("One or both JSON files do not exist: " + filePath1 + ", " + filePath2);
         }
 
         log("Comparing JSON files: ", LogLevel.INFO_BLUE, filePath1 + " and " + filePath2);
@@ -408,7 +412,7 @@ public class JsonHelper {
             } catch (IOException | JsonSyntaxException e) {
                 log("Failed to compare JSON files.", LogLevel.ERROR, filePath1 + ", " + filePath2);
                 Reporter.log("Root Cause: ", LogLevel.ERROR, e.getCause() != null ? e.getCause().toString() : e.getMessage());
-                return false;
+                throw FileHelperException.of("Failed to compare JSON files: " + filePath1 + ", " + filePath2, e);
             }
         }, filePath1, filePath2);
     }
@@ -448,7 +452,7 @@ public class JsonHelper {
 
         if (!file1.exists() || !file2.exists()) {
             log("One or both source JSON files do not exist.", LogLevel.ERROR, sourceFilePath1 + ", " + sourceFilePath2);
-            return;
+            throw new FileHelperException("One or both source JSON files do not exist: " + sourceFilePath1 + ", " + sourceFilePath2);
         }
 
         log("Merging JSON files: ", LogLevel.INFO_BLUE, sourceFilePath1 + " and " + sourceFilePath2);
@@ -479,6 +483,7 @@ public class JsonHelper {
             } catch (IOException | JsonSyntaxException e) {
                 log("Failed to merge JSON files.", LogLevel.ERROR, sourceFilePath1 + ", " + sourceFilePath2);
                 Reporter.log("Root Cause: ", LogLevel.ERROR, e.getCause() != null ? e.getCause().toString() : e.getMessage());
+                throw FileHelperException.of("Failed to merge JSON files: " + sourceFilePath1 + ", " + sourceFilePath2, e);
             }
             return null;
         }, sourceFilePath1, sourceFilePath2, targetFilePath);
@@ -494,7 +499,7 @@ public class JsonHelper {
         File jsonFile = new File(filePath );
         if (!jsonFile.exists()) {
             log("JSON file does not exist: ", LogLevel.ERROR, filePath);
-            return;
+            throw new FileHelperException("JSON file does not exist: " + filePath);
         }
 
         log("Updating nested JSON key in file: ", LogLevel.INFO_BLUE, filePath);
@@ -524,6 +529,7 @@ public class JsonHelper {
         } catch (IOException | JsonSyntaxException e) {
             log("Failed to update nested JSON key.", LogLevel.ERROR, filePath);
             Reporter.log("Root Cause: ", LogLevel.ERROR, e.getCause() != null ? e.getCause().toString() : e.getMessage());
+            throw FileHelperException.of("Failed to update nested JSON key: " + filePath, e);
         }
     }
 
@@ -608,7 +614,7 @@ public class JsonHelper {
 
         if (!jsonFile.exists()) {
             log("JSON file does not exist: ", LogLevel.ERROR, filePath);
-            return null;
+            throw new FileHelperException("JSON file does not exist: " + filePath);
         }
 
         synchronized (getFileLock(filePath)) {
@@ -640,7 +646,7 @@ public class JsonHelper {
             } catch (Exception e) {
                 log("Failed to read nested path", LogLevel.ERROR, filePath);
                 Reporter.log("Root Cause: ", LogLevel.ERROR, e.getCause() != null ? e.getCause().toString() : e.getMessage());
-                return null;
+                throw FileHelperException.of("Failed to read nested path: " + filePath, e);
             }
         }
     }
@@ -684,7 +690,7 @@ public class JsonHelper {
 
         if (!jsonFile.exists()) {
             log("JSON file does not exist: ", LogLevel.ERROR, filePath);
-            return;
+            throw new FileHelperException("JSON file does not exist: " + filePath);
         }
 
         synchronized (getFileLock(filePath)) {
@@ -708,6 +714,7 @@ public class JsonHelper {
             } catch (Exception e) {
                 log("Failed to modify JSON structure", LogLevel.ERROR, filePath);
                 Reporter.log("Root Cause: ", LogLevel.ERROR, e.getCause() != null ? e.getCause().toString() : e.getMessage());
+                throw FileHelperException.of("Failed to modify JSON structure: " + filePath, e);
             }
         }
     }
@@ -782,7 +789,7 @@ public class JsonHelper {
             } catch (Exception e) {
                 log("Failed to check array contents", LogLevel.ERROR, filePath);
                 Reporter.log("Root Cause: ", LogLevel.ERROR, e.getCause() != null ? e.getCause().toString() : e.getMessage());
-                return false;
+                throw FileHelperException.of("Failed to check array contents: " + filePath, e);
             }
         }
     }
@@ -806,7 +813,7 @@ public class JsonHelper {
             } catch (IOException e) {
                 log("Failed to parse JSON to object", LogLevel.ERROR, filePath);
                 Reporter.log("Root Cause: ", LogLevel.ERROR, e.getMessage() != null ? e.getMessage() : "Unknown error");
-                return null;
+                throw FileHelperException.of("Failed to parse JSON to object: " + filePath, e);
             }
         }
     }
@@ -831,7 +838,7 @@ public class JsonHelper {
             } catch (IOException e) {
                 log("Failed to parse JSON to list", LogLevel.ERROR, filePath);
                 Reporter.log("Root Cause: ", LogLevel.ERROR, e.getMessage() != null ? e.getMessage() : "Unknown error");
-                return new ArrayList<>();
+                throw FileHelperException.of("Failed to parse JSON to list: " + filePath, e);
             }
         }
     }
@@ -875,6 +882,7 @@ public class JsonHelper {
             } catch (IOException e) {
                 log("Failed to format JSON file", LogLevel.ERROR, filePath);
                 Reporter.log("Root Cause: ", LogLevel.ERROR, e.getMessage() != null ? e.getMessage() : "Unknown error");
+                throw FileHelperException.of("Failed to format JSON file: " + filePath, e);
             }
         }
     }
@@ -898,7 +906,7 @@ public class JsonHelper {
             } catch (IOException e) {
                 log("Failed to count key occurrences", LogLevel.ERROR, filePath);
                 Reporter.log("Root Cause: ", LogLevel.ERROR, e.getMessage() != null ? e.getMessage() : "Unknown error");
-                return keyOccurrences;
+                throw FileHelperException.of("Failed to count key occurrences: " + filePath, e);
             }
         }
     }
@@ -943,6 +951,7 @@ public class JsonHelper {
             } catch (IOException e) {
                 log("Failed to remove null values", LogLevel.ERROR, filePath);
                 Reporter.log("Root Cause: ", LogLevel.ERROR, e.getMessage() != null ? e.getMessage() : "Unknown error");
+                throw FileHelperException.of("Failed to remove null values: " + filePath, e);
             }
         }
     }
@@ -985,7 +994,7 @@ public class JsonHelper {
             File sourceFile = new File(filePath);
             if (!sourceFile.exists()) {
                 log("Source file does not exist for backup: ", LogLevel.ERROR, filePath);
-                return null;
+                throw new FileHelperException("Source file does not exist for backup: " + filePath);
             }
 
             String backupPath = filePath + ".backup-" + System.currentTimeMillis();
@@ -1012,7 +1021,7 @@ public class JsonHelper {
         } catch (IOException e) {
             log("Failed to create backup", LogLevel.ERROR, filePath);
             Reporter.log("Root Cause: ", LogLevel.ERROR, e.getMessage() != null ? e.getMessage() : "Unknown error");
-            return null;
+            throw FileHelperException.of("Failed to create backup: " + filePath, e);
         }
     }
 }
