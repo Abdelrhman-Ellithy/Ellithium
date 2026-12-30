@@ -3,13 +3,19 @@ package Ellithium.core.execution.Internal.Loader;
 import Ellithium.Utilities.helpers.PropertyHelper;
 import Ellithium.config.management.ConfigContext;
 import static Ellithium.Utilities.helpers.JarExtractor.extractFileFromJar;
+import static Ellithium.Utilities.helpers.JarExtractor.extractFolderFromJar;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Objects;
+import java.util.jar.JarFile;
 
 public class StartUpLoader {
+    private static final String SKILL_IN_JAR = "skills/ellithium/";
+    /** Where coding agents look for a project's skills: Claude Code in the first, Codex, Gemini CLI and GitHub Copilot in the second. */
+    private static final List<String> SKILL_FOLDERS = List.of(".claude/skills/ellithium", ".agents/skills/ellithium");
     private static String
                         testPath,
                         ScreenShotPath,
@@ -37,7 +43,36 @@ public class StartUpLoader {
         initializePropertyFiles("config");
         initializePropertyFiles("log4j2");
         initializePropertyFiles("notifications");
+        if (agentSkillEnabled(configPath)) addAgentSkill(findJarFile(), new File(""));
         TestOutputSolver();
+    }
+
+    static boolean agentSkillEnabled(String configFile) {
+        return !"false".equalsIgnoreCase(PropertyHelper.getOrDefault(configFile, "ellithium.agentSkill.enabled", "true").trim());
+    }
+
+    /**
+     * Copies the Ellithium skill from the JAR into the project, so that an AI coding agent working there finds it.
+     * A folder that already exists is left alone: the user may have edited it, and
+     * {@link Ellithium.Utilities.helpers.JarExtractor#extractFolderFromJar} empties its target first.
+     */
+    static void addAgentSkill(File jarFile, File projectFolder) {
+        if (!hasSkill(jarFile)) return;
+        for (String folder : SKILL_FOLDERS) {
+            File target = new File(projectFolder.getAbsoluteFile(), folder);
+            if (!target.exists() && extractFolderFromJar(jarFile, SKILL_IN_JAR, target)) {
+                System.out.println("Ellithium skill for AI coding agents added to " + folder);
+            }
+        }
+    }
+
+    private static boolean hasSkill(File jarFile) {
+        if (jarFile == null) return false;
+        try (JarFile jar = new JarFile(jarFile)) {
+            return jar.getEntry(SKILL_IN_JAR + "SKILL.md") != null;
+        } catch (IOException e) {
+            return false;
+        }
     }
     private static void initializePropertyFiles(String propertyFileType) {
         switch (propertyFileType) {
