@@ -43,6 +43,7 @@ public class MongoDatabaseProvider implements NoSQLDatabaseProvider {
      * @param defaultCollectionName the default collection name for NoSQL operations
      */
     public MongoDatabaseProvider(String connectionString, String databaseName, String defaultCollectionName) {
+        DatabaseLibrary.MONGODB.require(NoSQLRuntimeException::new);
         Reporter.log("Initializing MongoDB connection to " + redactConnectionString(connectionString), LogLevel.INFO_YELLOW);
         this.mongoClient = MongoClients.create(connectionString);
         this.database = mongoClient.getDatabase(databaseName);

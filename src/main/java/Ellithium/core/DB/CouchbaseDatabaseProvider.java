@@ -30,6 +30,7 @@ public class CouchbaseDatabaseProvider implements NoSQLDatabaseProvider {
      * @param bucketName the bucket name
      */
     public CouchbaseDatabaseProvider(String host, String username, String password, String bucketName) {
+        DatabaseLibrary.COUCHBASE.require(NoSQLRuntimeException::new);
         Reporter.log("Initializing Couchbase connection to " + host, LogLevel.INFO_YELLOW);
         this.cluster = createCouchbaseCluster(host, username, password);
         this.bucket = createCouchbaseBucket(this.cluster, bucketName);
