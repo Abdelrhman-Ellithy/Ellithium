@@ -117,7 +117,7 @@ public class RedisDatabaseProvider implements NoSQLDatabaseProvider {
             return jedis.get(key);
         } catch (Exception e) {
             Reporter.log("Failed to execute query for key: " + key + ". Error: " + e.getMessage(), LogLevel.ERROR);
-            return null;
+            throw new NoSQLRuntimeException("Failed to execute query for key: " + key, e);
         }
     }
 
@@ -205,7 +205,7 @@ public class RedisDatabaseProvider implements NoSQLDatabaseProvider {
             return result;
         } catch (Exception e) {
             Reporter.log("Failed to check key existence: " + key + ". Error: " + e.getMessage(), LogLevel.ERROR);
-            return false;
+            throw new NoSQLRuntimeException("Failed to check key existence: " + key, e);
         }
     }
 
@@ -225,7 +225,7 @@ public class RedisDatabaseProvider implements NoSQLDatabaseProvider {
             return result > 0;
         } catch (Exception e) {
             Reporter.log("Failed to delete key: " + key + ". Error: " + e.getMessage(), LogLevel.ERROR);
-            return false;
+            throw new NoSQLRuntimeException("Failed to delete key: " + key, e);
         }
     }
 
@@ -246,7 +246,7 @@ public class RedisDatabaseProvider implements NoSQLDatabaseProvider {
             return result;
         } catch (Exception e) {
             Reporter.log("Failed to set expiry for key: " + key + ". Error: " + e.getMessage(), LogLevel.ERROR);
-            return false;
+            throw new NoSQLRuntimeException("Failed to set expiry for key: " + key, e);
         }
     }
 
@@ -303,7 +303,7 @@ public class RedisDatabaseProvider implements NoSQLDatabaseProvider {
             return value;
         } catch (Exception e) {
             Reporter.log("Failed to get value for key: " + key + ". Error: " + e.getMessage(), LogLevel.ERROR);
-            return null;
+            throw new NoSQLRuntimeException("Failed to get value for key: " + key, e);
         }
     }
 
@@ -339,7 +339,7 @@ public class RedisDatabaseProvider implements NoSQLDatabaseProvider {
             return result;
         } catch (Exception e) {
             Reporter.log("Failed to get hash fields for key: " + key + ". Error: " + e.getMessage(), LogLevel.ERROR);
-            return Map.of();
+            throw new NoSQLRuntimeException("Failed to get hash fields for key: " + key, e);
         }
     }
 
@@ -377,7 +377,7 @@ public class RedisDatabaseProvider implements NoSQLDatabaseProvider {
             return result;
         } catch (Exception e) {
             Reporter.log("Failed to get range from list: " + key + ". Error: " + e.getMessage(), LogLevel.ERROR);
-            return List.of();
+            throw new NoSQLRuntimeException("Failed to get range from list: " + key, e);
         }
     }
 
@@ -413,7 +413,7 @@ public class RedisDatabaseProvider implements NoSQLDatabaseProvider {
             return result;
         } catch (Exception e) {
             Reporter.log("Failed to get members from set: " + key + ". Error: " + e.getMessage(), LogLevel.ERROR);
-            return Set.of();
+            throw new NoSQLRuntimeException("Failed to get members from set: " + key, e);
         }
     }
 

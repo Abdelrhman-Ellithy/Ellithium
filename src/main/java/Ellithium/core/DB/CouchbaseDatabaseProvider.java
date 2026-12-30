@@ -2,6 +2,7 @@ package Ellithium.core.DB;
 
 import Ellithium.core.logging.LogLevel;
 import Ellithium.core.reporting.Reporter;
+import com.couchbase.client.core.error.DocumentNotFoundException;
 import com.couchbase.client.java.Bucket;
 import com.couchbase.client.java.Cluster;
 import com.couchbase.client.java.Collection;
@@ -99,7 +100,7 @@ public class CouchbaseDatabaseProvider implements NoSQLDatabaseProvider {
             return cluster.query(query).rowsAsObject();
         } catch (Exception e) {
             Reporter.log("Failed to execute query: " + query + ". Error: " + e.getMessage(), LogLevel.ERROR);
-            return null;
+            throw new NoSQLRuntimeException("Failed to execute query: " + query, e);
         }
     }
 
@@ -186,7 +187,7 @@ public class CouchbaseDatabaseProvider implements NoSQLDatabaseProvider {
             return result;
         } catch (Exception e) {
             Reporter.log("Failed to check document existence: " + key + ". Error: " + e.getMessage(), LogLevel.ERROR);
-            return false;
+            throw new NoSQLRuntimeException("Failed to check document existence: " + key, e);
         }
     }
 
@@ -204,9 +205,12 @@ public class CouchbaseDatabaseProvider implements NoSQLDatabaseProvider {
             bucket.defaultCollection().remove(key);
             Reporter.log("Document deleted successfully", LogLevel.INFO_YELLOW);
             return true;
+        } catch (DocumentNotFoundException e) {
+            Reporter.log("Document not found: " + key, LogLevel.INFO_YELLOW);
+            return false;
         } catch (Exception e) {
             Reporter.log("Failed to delete document: " + key + ". Error: " + e.getMessage(), LogLevel.ERROR);
-            return false;
+            throw new NoSQLRuntimeException("Failed to delete document: " + key, e);
         }
     }
 
@@ -225,9 +229,12 @@ public class CouchbaseDatabaseProvider implements NoSQLDatabaseProvider {
             bucket.defaultCollection().touch(key, Duration.ofSeconds(seconds));
             Reporter.log("Expiry set successfully", LogLevel.INFO_YELLOW);
             return true;
+        } catch (DocumentNotFoundException e) {
+            Reporter.log("Document not found: " + key, LogLevel.INFO_YELLOW);
+            return false;
         } catch (Exception e) {
             Reporter.log("Failed to set expiry for document: " + key + ". Error: " + e.getMessage(), LogLevel.ERROR);
-            return false;
+            throw new NoSQLRuntimeException("Failed to set expiry for document: " + key, e);
         }
     }
 
@@ -246,9 +253,12 @@ public class CouchbaseDatabaseProvider implements NoSQLDatabaseProvider {
             JsonObject document = result.contentAsObject();
             Reporter.log("Document retrieved successfully", LogLevel.INFO_YELLOW);
             return Optional.of(document);
+        } catch (DocumentNotFoundException e) {
+            Reporter.log("Document not found: " + docId, LogLevel.INFO_YELLOW);
+            return Optional.empty();
         } catch (Exception e) {
             Reporter.log("Failed to get document: " + docId + ". Error: " + e.getMessage(), LogLevel.ERROR);
-            return Optional.empty();
+            throw new NoSQLRuntimeException("Failed to get document: " + docId, e);
         }
     }
 

@@ -65,8 +65,7 @@ public class MongoDatabaseProviderTest {
     @Test
     public void testExecuteQueryExceptionHandling() {
         when(mockDatabase.runCommand(any(Document.class))).thenThrow(new RuntimeException("Database error"));
-        Object result = mongoProvider.executeQuery("{\"invalid\": true}");
-        Assert.assertNull(result);
+        Assert.assertThrows(NoSQLRuntimeException.class, () -> mongoProvider.executeQuery("{\"invalid\": true}"));
     }
 
     @Test
@@ -97,7 +96,7 @@ public class MongoDatabaseProviderTest {
         Assert.assertFalse(mongoProvider.exists("doc-999"));
 
         when(mockCollection.countDocuments(any(Document.class))).thenThrow(new RuntimeException("Error"));
-        Assert.assertFalse(mongoProvider.exists("doc-err"));
+        Assert.assertThrows(NoSQLRuntimeException.class, () -> mongoProvider.exists("doc-err"));
     }
 
     @Test
@@ -112,7 +111,7 @@ public class MongoDatabaseProviderTest {
         Assert.assertFalse(mongoProvider.delete("doc-999"));
 
         when(mockCollection.deleteOne(any(Document.class))).thenThrow(new RuntimeException("Error"));
-        Assert.assertFalse(mongoProvider.delete("doc-err"));
+        Assert.assertThrows(NoSQLRuntimeException.class, () -> mongoProvider.delete("doc-err"));
     }
 
     @Test
@@ -123,7 +122,7 @@ public class MongoDatabaseProviderTest {
         Assert.assertTrue(mongoProvider.expire("doc-1", 60));
 
         when(mockCollection.updateOne(any(Document.class), any(Document.class))).thenThrow(new RuntimeException("Error"));
-        Assert.assertFalse(mongoProvider.expire("doc-err", 60));
+        Assert.assertThrows(NoSQLRuntimeException.class, () -> mongoProvider.expire("doc-err", 60));
     }
 
     @Test
@@ -143,8 +142,7 @@ public class MongoDatabaseProviderTest {
         Assert.assertFalse(optEmpty.isPresent());
 
         when(mockCollection.find(any(Document.class))).thenThrow(new RuntimeException("Find error"));
-        Optional<Document> optErr = mongoProvider.getDocument("documents", "doc-err");
-        Assert.assertFalse(optErr.isPresent());
+        Assert.assertThrows(NoSQLRuntimeException.class, () -> mongoProvider.getDocument("documents", "doc-err"));
     }
 
     @Test
