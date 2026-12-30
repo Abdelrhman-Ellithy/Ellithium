@@ -251,6 +251,16 @@ public class JsonHelper {
     }
 
     /**
+     * Removes a top-level key from a JSON file and keeps all others.
+     * @param filePath Path to the JSON file.
+     * @param key The key to remove.
+     */
+    public static void removeJsonKey(String filePath, String key) {
+        log("Removing key: " + key + " from JSON file: ", LogLevel.INFO_BLUE, filePath);
+        modifyJsonStructure(filePath, jsonObject -> jsonObject.remove(key) != null);
+    }
+
+    /**
      * Validates that a JSON file contains all required keys.
      * @param filePath Path to the JSON file.
      * @param requiredKeys List of required keys.

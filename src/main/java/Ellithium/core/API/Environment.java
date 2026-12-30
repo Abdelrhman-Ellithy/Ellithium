@@ -5,7 +5,6 @@ import Ellithium.core.logging.LogLevel;
 import static Ellithium.core.reporting.Reporter.log;
 
 import java.io.File;
-import java.util.HashMap;
 import java.util.Map;
 import java.util.List;
 import java.util.Set;
@@ -170,19 +169,12 @@ public class Environment {
             log("Key cannot be null or empty", LogLevel.ERROR);
             return;
         }
-        File envFile = new File(envFilePath);
-            Map<String, Object> currentVars = JsonHelper.getNestedJsonData(envFilePath);
-            if (currentVars != null) {
-                currentVars.remove(key);
-                Map<String, String> stringVars = new HashMap<>();
-                for (Map.Entry<String, Object> entry : currentVars.entrySet()) {
-                    stringVars.put(entry.getKey(), String.valueOf(entry.getValue()));
-                }
-                List<Map<String, String>> varsList = new ArrayList<>();
-                varsList.add(stringVars);
-                JsonHelper.setJsonData(envFilePath, varsList);
-                log("Variable removed successfully: " + key, LogLevel.INFO_GREEN);
-            }
+        if (!keys().contains(key)) {
+            log("No value found for key: " + key, LogLevel.INFO_YELLOW);
+            return;
+        }
+        JsonHelper.removeJsonKey(envFilePath, key);
+        log("Variable removed successfully: " + key, LogLevel.INFO_GREEN);
     }
 
     /**

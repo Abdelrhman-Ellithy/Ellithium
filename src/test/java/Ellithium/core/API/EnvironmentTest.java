@@ -130,6 +130,28 @@ public class EnvironmentTest {
     }
 
     @Test
+    public void removingOneVariableKeepsTheOthers() {
+        Environment own = new Environment(envName + "_remove");
+        try {
+            own.set("token", "t1");
+            own.set("user", "u1");
+            own.set("port", 8080);
+            own.remove("token");
+            Assert.assertNull(own.get("token"));
+            Assert.assertEquals(own.get("user"), "u1");
+            Assert.assertEquals(own.getAsInteger("port"), 8080);
+
+            own.remove("unknown");
+            own.set("token", "t2");
+            Assert.assertEquals(own.get("token"), "t2");
+            Assert.assertEquals(own.get("user"), "u1");
+            Assert.assertEquals(own.keys().size(), 3);
+        } finally {
+            new File(own.path()).delete();
+        }
+    }
+
+    @Test
     public void testMetadata() {
         Assert.assertEquals(env.name(), envName);
         Assert.assertTrue(env.path().contains(envName + ".json"));
