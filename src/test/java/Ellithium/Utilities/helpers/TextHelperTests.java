@@ -396,8 +396,8 @@ public class TextHelperTests {
     @Test
     public void testErrorHandling() {
         // Test with non-existent file
-        assertNull(TextHelper.readFileAsString("nonexistent.txt"));
-        assertEquals(0, TextHelper.countLinesInFile("nonexistent.txt"));
+        org.testng.Assert.assertThrows(FileHelperException.class, () -> TextHelper.readFileAsString("nonexistent.txt"));
+        org.testng.Assert.assertThrows(FileHelperException.class, () -> TextHelper.countLinesInFile("nonexistent.txt"));
         
         // Test with invalid line numbers
         assertNull(TextHelper.readLineNumber(TEST_FILE, -1));

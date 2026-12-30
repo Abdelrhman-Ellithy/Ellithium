@@ -12,6 +12,20 @@ public class VersionCheckerTest {
     }
 
     @Test
+    public void aMissingOrBrokenDateFileCountsAsNoCheckYet() throws java.io.IOException {
+        java.nio.file.Path file = java.nio.file.Files.createTempFile("checker", ".json");
+        try {
+            Assert.assertNull(VersionChecker.lastRunDate(file + ".missing"));
+            java.nio.file.Files.writeString(file, "{\"LastRunDate\": ");
+            Assert.assertNull(VersionChecker.lastRunDate(file.toString()));
+            java.nio.file.Files.writeString(file, "{\"LastRunDate\": \"01-01-2030\"}");
+            Assert.assertEquals(VersionChecker.lastRunDate(file.toString()), "01-01-2030");
+        } finally {
+            java.nio.file.Files.delete(file);
+        }
+    }
+
+    @Test
     public void testReleaseVersion_isTheTagAndNotTheTitle() {
         // The numbers of a title are not a version: "3.0.0 ... JDK 25" was read as 3.0.025
         String titled = "{\"tag_name\":\"3.0.0\",\"name\":\"Ellithium 3.0.0 AI Self-Healing, Codegen & JDK 25 Baseline\"}";
