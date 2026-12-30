@@ -135,7 +135,8 @@ jobs:
       EMAIL_USERNAME: ${{ secrets.EMAIL_USERNAME }}
       EMAIL_PASSWORD: ${{ secrets.EMAIL_PASSWORD }}
       EMAIL_TO_NOTIFY: ${{ secrets.EMAIL_TO_NOTIFY }}
-      LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+      # pull requests run the AI unit tests only, without calls to a language model
+      LLM_API_KEY: ${{ github.event_name != 'pull_request' && secrets.LLM_API_KEY || '' }}
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
@@ -143,7 +144,7 @@ jobs:
           java-version: 25
       - uses: ./.github/actions/cleanup
       - name: Run AI Tests
-        run: mvn test -Dtest="ai.**.**.*" -Dsurefire.parallel=classes
+        run: mvn test -Dtest="ai.**.**.*${{ github.event_name == 'pull_request' && ',!EllithiumAIFeaturesTest' || '' }}" -Dsurefire.parallel=classes
       - uses: ./.github/actions/test-results
         with:
           artifact-name: macos-ai-test-results
