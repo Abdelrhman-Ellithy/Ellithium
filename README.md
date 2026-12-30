@@ -65,6 +65,21 @@
 | :---: | :-------: | :---: | :----: | :--------: | :----: | :-----: | :----------: | :----: |
 |  ✅   |    ✅     |  ✅   |   ✅   |     ✅     |   ✅   |   ✅    |      ✅      |   ✅   |
 
+SQLite comes with Ellithium. For any other database, add its library to the `pom.xml` of your own project:
+
+| Database | Library |
+| :------- | :------ |
+| MySQL | `com.mysql:mysql-connector-j` |
+| PostgreSQL | `org.postgresql:postgresql` |
+| SQL Server | `com.microsoft.sqlserver:mssql-jdbc` |
+| Oracle | `com.oracle.database.jdbc:ojdbc8` |
+| IBM DB2 | `com.ibm.db2.jcc:db2jcc` |
+| MongoDB | `org.mongodb:mongo-java-driver` |
+| Redis | `redis.clients:jedis` |
+| Couchbase | `com.couchbase.client:java-client` |
+
+If the library is missing, the error message shows the exact dependency to add, with the version that Ellithium is tested with.
+
 ### Key Features
 
 | BDD Support | Parallel Execution | Cross-Browser Testing | Headless Testing | Logging | Automatic Screenshots / Video Recording | User Stories Linking | Reporting |

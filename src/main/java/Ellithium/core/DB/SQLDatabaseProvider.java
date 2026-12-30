@@ -71,6 +71,7 @@ public class SQLDatabaseProvider implements SQLProvider {
      */
     public SQLDatabaseProvider(SQLDBType dbType, String userName, String password, String serverIP, String port, String dataBaseName) {
         validateConfiguration(dbType, userName, password, serverIP, port, dataBaseName);
+        DatabaseLibrary.of(dbType).require(SQLRuntimeException::new);
         this.userName = userName;
         this.password = password;
         this.port = port;
@@ -106,13 +107,7 @@ public class SQLDatabaseProvider implements SQLProvider {
         this.serverIP = null;
         this.dbType = dbType;
 
-        // Register SQLite JDBC driver
-        try {
-            Class.forName("org.sqlite.JDBC");
-        } catch (ClassNotFoundException e) {
-            Reporter.log("Failed to load SQLite JDBC driver", LogLevel.ERROR);
-            throw new SQLRuntimeException("SQLite JDBC driver not found", e);
-        }
+        DatabaseLibrary.SQLITE.require(SQLRuntimeException::new);
 
         // Initialize the connection pool
         HikariConfig config = createHikariConfig(dbType, dbTypeConnectionMap.get(dbType) + dataBaseName);
