@@ -223,6 +223,53 @@ public class JarExtractorTests {
     }
 
     @Test
+    public void oneFolderIsExtractedFromAJarThatListsTheFolderItself() throws IOException {
+        File jar = new File(TEST_DIR + "onefolder.jar");
+        try (JarOutputStream jarOut = new JarOutputStream(new FileOutputStream(jar))) {
+            addDirectoryToJar(jarOut, "docs/");
+            addDirectoryToJar(jarOut, "docs/guide/");
+            addDirectoryToJar(jarOut, "docs/guide/parts/");
+            addTextToJar(jarOut, "docs/guide/start.txt", "start");
+            addTextToJar(jarOut, "docs/guide/parts/one.txt", "one");
+            addTextToJar(jarOut, "docs/other/other.txt", "other");
+        }
+        try {
+            assertTrue(JarExtractor.extractFolderFromJar(jar, "docs/guide/", new File(EXTRACTED_DIR)));
+            assertEquals(Files.readString(Paths.get(EXTRACTED_DIR, "start.txt")), "start");
+            assertEquals(Files.readString(Paths.get(EXTRACTED_DIR, "parts", "one.txt")), "one");
+            assertFalse(new File(EXTRACTED_DIR + "other.txt").exists());
+        } finally {
+            Files.delete(jar.toPath());
+        }
+    }
+
+    @Test
+    public void anEntryThatLeavesTheFolderIsStillRefused() throws IOException {
+        String neighbour = new File(EXTRACTED_DIR).getName() + "-neighbour";
+        for (String entry : new String[]{"docs/../", "docs/../" + neighbour + "/evil.txt", "docs/a/../../evil.txt"}) {
+            File jar = new File(TEST_DIR + "leaving.jar");
+            try (JarOutputStream jarOut = new JarOutputStream(new FileOutputStream(jar))) {
+                addTextToJar(jarOut, "docs/good.txt", "good");
+                addTextToJar(jarOut, entry, entry.endsWith("/") ? "" : "evil");
+            }
+            try {
+                assertFalse(JarExtractor.extractFolderFromJar(jar, "docs/", new File(EXTRACTED_DIR)), entry);
+                assertFalse(new File(EXTRACTED_DIR).exists(), "nothing is left after " + entry);
+                assertFalse(new File(TEST_DIR + neighbour).exists(), entry);
+                assertFalse(new File(TEST_DIR + "evil.txt").exists(), entry);
+            } finally {
+                Files.delete(jar.toPath());
+            }
+        }
+    }
+
+    private static void addTextToJar(JarOutputStream jarOut, String entryName, String text) throws IOException {
+        jarOut.putNextEntry(new JarEntry(entryName));
+        jarOut.write(text.getBytes());
+        jarOut.closeEntry();
+    }
+
+    @Test
     public void testExtractJarWithUnicodeEntryNames() throws IOException {
         String unicodeJarPath = TEST_DIR + "unicodeentry.jar";
         try (FileOutputStream fos = new FileOutputStream(unicodeJarPath);
