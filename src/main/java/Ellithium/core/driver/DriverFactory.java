@@ -721,6 +721,7 @@ public class DriverFactory {
         WebDriverThread.remove();
         AndroidDriverThread.remove();
         IOSDriverThread.remove();
+        Ellithium.core.ai.dom.ExecutionTraceBuffer.clear();
         driverConfigurationThread.remove();
     }
 

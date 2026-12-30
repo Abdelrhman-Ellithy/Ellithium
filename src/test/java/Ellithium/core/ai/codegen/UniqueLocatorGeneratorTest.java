@@ -89,18 +89,18 @@ public class UniqueLocatorGeneratorTest {
 
     @Test
     public void looksDynamic_detectsIndicesUuidsAndDigitsRuns() {
-        Assert.assertTrue(UniqueLocatorGenerator.looksDynamic("month_0"));
-        Assert.assertTrue(UniqueLocatorGenerator.looksDynamic("0"));
-        Assert.assertTrue(UniqueLocatorGenerator.looksDynamic("user-12345"));
-        Assert.assertTrue(UniqueLocatorGenerator.looksDynamic("a1b2c3d4e5f60718"));
-        Assert.assertFalse(UniqueLocatorGenerator.looksDynamic("loginBtn"));
-        Assert.assertFalse(UniqueLocatorGenerator.looksDynamic("submit"));
+        Assert.assertTrue(Ellithium.core.ai.locators.LocatorTechniques.looksDynamic("month_0"));
+        Assert.assertTrue(Ellithium.core.ai.locators.LocatorTechniques.looksDynamic("0"));
+        Assert.assertTrue(Ellithium.core.ai.locators.LocatorTechniques.looksDynamic("user-12345"));
+        Assert.assertTrue(Ellithium.core.ai.locators.LocatorTechniques.looksDynamic("a1b2c3d4e5f60718"));
+        Assert.assertFalse(Ellithium.core.ai.locators.LocatorTechniques.looksDynamic("loginBtn"));
+        Assert.assertFalse(Ellithium.core.ai.locators.LocatorTechniques.looksDynamic("submit"));
     }
 
     @Test
     public void looksDynamic_nullAndBlank_returnFalse() {
-        Assert.assertFalse(UniqueLocatorGenerator.looksDynamic(null));
-        Assert.assertFalse(UniqueLocatorGenerator.looksDynamic(""));
+        Assert.assertFalse(Ellithium.core.ai.locators.LocatorTechniques.looksDynamic(null));
+        Assert.assertFalse(Ellithium.core.ai.locators.LocatorTechniques.looksDynamic(""));
     }
 
     @Test

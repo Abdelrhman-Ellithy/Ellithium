@@ -21,14 +21,7 @@ public class HealingPromptBuilderTest {
                 "System prompt must establish role: " + prompt.substring(0, 100));
     }
 
-    @Test
-    public void buildSystemPrompt_web_containsWebLocatorStrategies() {
-        String prompt = HealingPromptBuilder.buildSystemPrompt(false);
-        Assert.assertTrue(prompt.contains("By.id"),
-                "Web prompt must reference By.id strategy");
-        Assert.assertTrue(prompt.contains("By.cssSelector"),
-                "Web prompt must reference By.cssSelector strategy");
-    }
+
 
     @Test
     public void buildSystemPrompt_web_doesNotMentionAppiumBy() {
@@ -54,58 +47,19 @@ public class HealingPromptBuilderTest {
                 "Prompt must embed maxCandidates=" + maxCandidates + " in response instructions");
     }
 
-    @Test
-    public void buildSystemPrompt_web_preferenceOrderMentioned() {
-        String prompt = HealingPromptBuilder.buildSystemPrompt(false);
-        Assert.assertTrue(prompt.contains("id") && prompt.contains("name"),
-                "System prompt must state locator preference order (id > name)");
-    }
 
-    @Test
-    public void buildSystemPrompt_web_containsMethodNameHint() {
-        String prompt = HealingPromptBuilder.buildSystemPrompt(false);
-        Assert.assertTrue(prompt.contains("METHOD NAME") || prompt.contains("method name"),
-                "Prompt must instruct LLM to use method name as hint");
-    }
+
+
 
     // ── buildSystemPrompt (mobile) ────────────────────────────────────────────
 
-    @Test
-    public void buildSystemPrompt_mobile_mentionsAppiumBy() {
-        String prompt = HealingPromptBuilder.buildSystemPrompt(true);
-        Assert.assertTrue(prompt.contains("AppiumBy"),
-                "Mobile prompt must mention AppiumBy locators");
-    }
 
-    @Test
-    public void buildSystemPrompt_mobile_strategyLine_usesAppiumBy_notCssSelector() {
-        String prompt = HealingPromptBuilder.buildSystemPrompt(true);
-        String[] lines = prompt.split("\n");
-        boolean foundUseLine = false;
-        for (String line : lines) {
-            if (line.startsWith("Use ") && line.contains("AppiumBy")) {
-                foundUseLine = true;
-                Assert.assertFalse(line.contains("cssSelector"),
-                        "Mobile strategy instruction line must not list cssSelector: " + line);
-                break;
-            }
-        }
-        Assert.assertTrue(foundUseLine, "Mobile prompt must have a 'Use AppiumBy...' instruction line");
-    }
 
-    @Test
-    public void buildSystemPrompt_mobile_mentionsAccessibilityId() {
-        String prompt = HealingPromptBuilder.buildSystemPrompt(true);
-        Assert.assertTrue(prompt.contains("accessibilityId"),
-                "Mobile prompt must reference accessibilityId strategy");
-    }
 
-    @Test
-    public void buildSystemPrompt_mobile_mentionsIosClassChain() {
-        String prompt = HealingPromptBuilder.buildSystemPrompt(true);
-        Assert.assertTrue(prompt.contains("iOSClassChain"),
-                "Mobile prompt must reference iOSClassChain strategy");
-    }
+
+
+
+
 
     @Test
     public void buildSystemPrompt_returnsNonBlankString() {
@@ -211,5 +165,24 @@ public class HealingPromptBuilderTest {
         HealingContextBuilder.HealingContext ctx = new HealingContextBuilder.HealingContext();
         ctx.brokenLocatorStr = "By.id(\"any\")";
         Assert.assertFalse(HealingPromptBuilder.buildUserPrompt(ctx).isBlank());
+    }
+
+    @Test
+    public void buildUserPrompt_includesRichStructuralBaselineFields() {
+        HealingContextBuilder.HealingContext ctx = new HealingContextBuilder.HealingContext();
+        ctx.brokenLocatorStr = "By.xpath(\"//nav/ol/li[2]/a\")";
+        ctx.baseline = new com.google.gson.Gson().fromJson(
+                "{\"tagName\":\"a\",\"landmark\":\"navigation\",\"formId\":\"nav-search\","
+                + "\"href\":\"https://shop.example.com/shipping/track\",\"alt\":\"Track Package\","
+                + "\"neighborText\":\"Help | Quick Tools\",\"idXPath\":\"//*[@id='top-nav']/li[2]/a\"}",
+                Ellithium.core.ai.models.ElementFingerprint.class);
+
+        String prompt = HealingPromptBuilder.buildUserPrompt(ctx);
+        Assert.assertTrue(prompt.contains("- landmark: navigation"), "Prompt must expose baseline landmark: " + prompt);
+        Assert.assertTrue(prompt.contains("- form-id: nav-search"), "Prompt must expose baseline form-id: " + prompt);
+        Assert.assertTrue(prompt.contains("- href: https://shop.example.com/shipping/track"), "Prompt must expose baseline href: " + prompt);
+        Assert.assertTrue(prompt.contains("- alt: Track Package"), "Prompt must expose baseline alt: " + prompt);
+        Assert.assertTrue(prompt.contains("- neighbor-text: Help | Quick Tools"), "Prompt must expose baseline neighbor-text: " + prompt);
+        Assert.assertTrue(prompt.contains("- idxpath: //*[@id='top-nav']/li[2]/a"), "Prompt must expose baseline idxpath: " + prompt);
     }
 }

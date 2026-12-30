@@ -38,7 +38,7 @@ public class GeminiProviderTest {
     public void defaultModel_usesGeminiFlash() throws Exception {
         Field f = GeminiProvider.class.getDeclaredField("model");
         f.setAccessible(true);
-        Assert.assertEquals(f.get(provider), "gemini-1.5-flash");
+        Assert.assertEquals(f.get(provider), "gemini-3.1-flash-lite");
     }
 
     @Test
@@ -56,7 +56,7 @@ public class GeminiProviderTest {
 
     @Test
     public void getModelName_returnsDefault() {
-        Assert.assertEquals(provider.getModelName(), "gemini-1.5-flash");
+        Assert.assertEquals(provider.getModelName(), "gemini-3.1-flash-lite");
     }
 
     // ── Response parsing — ask() ──────────────────────────────────────────

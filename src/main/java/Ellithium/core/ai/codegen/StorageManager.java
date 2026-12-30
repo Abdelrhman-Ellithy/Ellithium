@@ -63,6 +63,12 @@ public final class StorageManager {
             Path tmp = Files.createTempFile(
                     target.getParent() != null ? target.getParent() : Paths.get("."), "storage", ".tmp");
             try {
+                // session cookies are credentials: owner-only file where the file system supports POSIX permissions
+                try {
+                    Files.setPosixFilePermissions(tmp, java.nio.file.attribute.PosixFilePermissions.fromString("rw-------"));
+                } catch (UnsupportedOperationException | java.io.IOException notPosix) {
+                    // Windows: the file inherits the (per-user) ACL of its directory
+                }
                 Files.writeString(tmp, GSON.toJson(new StorageState(cookies, ls)));
                 try {
                     Files.move(tmp, target, java.nio.file.StandardCopyOption.ATOMIC_MOVE,

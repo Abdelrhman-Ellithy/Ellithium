@@ -117,8 +117,17 @@ public class JarExtractor {
 
                     try {
                         Path tempFile = Files.createTempFile("jar_extract", null);
-                        Files.copy(jar.getInputStream(entry), tempFile, StandardCopyOption.REPLACE_EXISTING);
-                        Files.move(tempFile, targetFile.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+                        try {
+                            Files.copy(jar.getInputStream(entry), tempFile, StandardCopyOption.REPLACE_EXISTING);
+                            try {
+                                Files.move(tempFile, targetFile.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+                            } catch (AtomicMoveNotSupportedException e) {
+                                // the temp folder and the target are on different drives
+                                Files.move(tempFile, targetFile.toPath(), StandardCopyOption.REPLACE_EXISTING);
+                            }
+                        } finally {
+                            Files.deleteIfExists(tempFile);
+                        }
                     } catch (IOException e) {
                         System.err.println("Failed to extract file: " + targetFile.getPath());
                         deleteDirectory(targetDirectory);

@@ -142,7 +142,9 @@ public class APIListenerTest {
         cookies.put("theme", "dark");
         String result = listener.handleCookies(cookies);
         Assert.assertFalse(result.contains("session_secret_123"));
-        Assert.assertTrue(result.contains("dark"));
+        // every cookie value is a potential session secret in a report: names only (user decision, secrets-only reports)
+        Assert.assertFalse(result.contains("dark"), result);
+        Assert.assertTrue(result.contains("theme") && result.contains("session"), result);
     }
 
     @Test
@@ -152,7 +154,9 @@ public class APIListenerTest {
         io.restassured.http.Cookies cookies = new io.restassured.http.Cookies(c1, c2);
         String result = listener.handleCookies(cookies);
         Assert.assertFalse(result.contains("secretToken"));
-        Assert.assertTrue(result.contains("en"));
+        // (the former contains("en") passed on the name "token" alone)
+        Assert.assertFalse(result.contains("\"en\""), result);
+        Assert.assertTrue(result.contains("lang") && result.contains("token"), result);
     }
 
     @Test

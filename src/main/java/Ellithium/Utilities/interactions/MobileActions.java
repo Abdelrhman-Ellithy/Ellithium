@@ -184,6 +184,12 @@ public class MobileActions<T extends AppiumDriver> extends BaseActions<T> {
      * swallowing it.
      */
     private void performOnElement(String gestureName, By locator, ElementGesture gesture) {
+        // a WEBVIEW target healed in another frame is used there, then the caller is back in its own frame
+        inActionScopeRun(() -> performOnElementInScope(gestureName, locator, gesture));
+    }
+
+    private void performOnElementInScope(String gestureName, By locator, ElementGesture gesture) {
+
         StaleElementReferenceException stale = null;
         for (int attempt = 1; attempt <= 2; attempt++) {
             WebElement element;

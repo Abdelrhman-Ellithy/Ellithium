@@ -3,95 +3,75 @@ package Ellithium.core.ai.scoring;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * Per-session cache of DOM element embedding vectors for Tier 3 local ONNX healing.
+ * Shared, bounded cache of document-string embedding vectors for the local Tier-2 model.
  *
- * <p>Stores {@code elementKey → float[]} vectors so the same element's embedding is
- * computed once per page and reused across heal attempts on that page.</p>
+ * <p>Keys are {@code MODEL_VERSION + "|" + documentString}: an identical document always embeds to the
+ * identical vector, so entries are immutable and never need invalidation on navigation or DOM mutation.
+ * Parallel suites share the cache, so identical navigation/button documents are embedded once.</p>
  *
- * <h2>Invalidation policy</h2>
- * <ul>
- *   <li>Full invalidation on every navigation event (URL change, refresh, back/forward).
- *       Wired via {@link #invalidate()} in {@code NavigationActions}.</li>
- *   <li>DOM mutation: {@link #markDomMutated()} sets a flag; while set, {@link #get} returns
- *       {@code null} (cache miss) so callers re-embed against the mutated DOM rather than serving a
- *       stale vector. {@link #clearMutationFlag()} re-enables hits after a re-embed pass. A
- *       MutationObserver JS hook may call {@link #markDomMutated()} on SPAs that re-render without
- *       navigating; until that hook is wired, the flag simply stays clear (navigation-only policy).</li>
- * </ul>
- *
- * <p>Thread-safe: {@link java.util.concurrent.ConcurrentHashMap} for the vector store; {@link AtomicBoolean}
- * for the mutation flag.</p>
+ * <p>The cache can be disabled (every lookup misses, nothing is stored) with the system property
+ * {@code ellithium.ai.docCache.enabled=false} or {@link #setDocCacheEnabled(boolean)}.</p>
  */
 public class ElementVectorCache {
 
-    private static final ThreadLocal<ElementVectorCache> THREAD_LOCAL =
-            ThreadLocal.withInitial(ElementVectorCache::new);
+    public static final String DOC_CACHE_ENABLED_PROPERTY = "ellithium.ai.docCache.enabled";
+    private static final int SHARED_DOC_MAX_ENTRIES = 4_096;
 
-    private static final int MAX_ENTRIES = 2_000;
+    private static volatile Boolean docCacheOverride = null;
 
-    private final Map<String, float[]> vectors = Collections.synchronizedMap(
+    private static final Map<String, float[]> SHARED_DOC_VECTORS = Collections.synchronizedMap(
             new LinkedHashMap<>(1024, 0.75f, true) {
                 @Override
                 protected boolean removeEldestEntry(Map.Entry<String, float[]> eldest) {
-                    return size() > MAX_ENTRIES;
+                    return size() > SHARED_DOC_MAX_ENTRIES;
                 }
             });
-    private final AtomicBoolean domMutated = new AtomicBoolean(false);
+
+    private static final ElementVectorCache INSTANCE = new ElementVectorCache();
 
     private ElementVectorCache() {}
 
-    public static ElementVectorCache getInstance() { return THREAD_LOCAL.get(); }
+    public static ElementVectorCache getInstance() { return INSTANCE; }
 
-    /** Removes this thread's cache instance. Call in test teardown and suite shutdown to prevent leaks in pooled threads. */
-    public static void remove() { THREAD_LOCAL.remove(); }
+    /** Overrides the system property: {@code false} disables reads and writes, {@code true} enables them. */
+    public static void setDocCacheEnabled(boolean enabled) { docCacheOverride = enabled; }
 
-    // ──────────────────────── Cache Operations ────────────────────────
-
-    /**
-     * Returns the cached vector for the given element key, or {@code null} if absent.
-     * Callers should treat a {@code null} return as a cache miss and compute the vector.
-     */
-    public float[] get(String elementKey) {
-        if (elementKey == null || elementKey.isEmpty()) return null; // keyless element — never cached
-        if (domMutated.get()) return null;                           // stale after a DOM mutation — re-embed
-        return vectors.get(elementKey);
+    /** True unless disabled via {@link #setDocCacheEnabled(boolean)} or {@code -Dellithium.ai.docCache.enabled=false}. */
+    public static boolean isDocCacheEnabled() {
+        Boolean o = docCacheOverride;
+        if (o != null) return o;
+        return !"false".equalsIgnoreCase(System.getProperty(DOC_CACHE_ENABLED_PROPERTY, "true").trim());
     }
 
-    /**
-     * Stores a vector for an element key.
-     *
-     * @param elementKey A stable string key for the element (e.g., reconstructed locator string)
-     * @param vector     The embedding vector produced by the ONNX model
-     */
-    public void put(String elementKey, float[] vector) {
-        if (elementKey != null && vector != null) {
-            vectors.put(elementKey, vector);
+    /** Returns the cached embedding for a versioned document key, or {@code null}. */
+    public float[] getByDoc(String versionedDocKey) {
+        return getSharedDoc(versionedDocKey);
+    }
+
+    /** Stores an embedding keyed by {@code modelVersion + "|" + docString}. */
+    public void putByDoc(String versionedDocKey, float[] vector) {
+        putSharedDoc(versionedDocKey, vector);
+    }
+
+    /** Clears the document vector cache. */
+    public void clearDocCache() {
+        clearSharedDocCache();
+    }
+
+    public static float[] getSharedDoc(String versionedDocKey) {
+        if (versionedDocKey == null || versionedDocKey.isEmpty() || !isDocCacheEnabled()) return null;
+        return SHARED_DOC_VECTORS.get(versionedDocKey);
+    }
+
+    public static void putSharedDoc(String versionedDocKey, float[] vector) {
+        if (versionedDocKey != null && !versionedDocKey.isEmpty() && vector != null && isDocCacheEnabled()) {
+            SHARED_DOC_VECTORS.put(versionedDocKey, vector);
         }
     }
 
-    /** Returns {@code true} when the DOM has been mutated since the last embed pass. */
-    boolean isDomMutated() { return domMutated.get(); }
-
-    /**
-     * Signals that the DOM has changed (called by the MutationObserver JS hook).
-     * The next heal attempt will re-embed changed elements rather than using stale vectors.
-     */
-    void markDomMutated() { domMutated.set(true); }
-
-    /** Clears the mutation flag after delta re-embedding is complete. */
-    void clearMutationFlag() { domMutated.set(false); }
-
-    /**
-     * Fully invalidates the cache. Call on every navigation event
-     * (URL change, page refresh, browser back/forward) so vectors from the previous
-     * page are not matched against elements on the new page.
-     */
-    public void invalidate() {
-        vectors.clear();
-        domMutated.set(false);
+    public static void clearSharedDocCache() {
+        SHARED_DOC_VECTORS.clear();
     }
-
 }

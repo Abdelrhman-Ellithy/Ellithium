@@ -38,11 +38,19 @@ public class JsonTestCaseReader implements TestCaseReader {
         List<TestCaseSource> testCases = new ArrayList<>();
         try {
             List<Map<String, String>> data = JsonHelper.getJsonData(filePath);
+            if (data == null) return testCases;
 
+            int index = 0;
             for (Map<String, String> map : data) {
-                String id = map.getOrDefault("testId", "UNKNOWN");
-                String desc = map.getOrDefault("description", "");
-                String url = map.getOrDefault("targetUrl", null);
+                index++;
+                if (map == null) continue;
+                // a case without an id gets one of its own (position in the file): a shared "UNKNOWN" made the generator's
+                // idempotency check skip every id-less case after the first as "already generated"
+                String id = blankToNull(map.get("testId"));
+                if (id == null) id = "UNKNOWN-" + index;
+                String desc = blankToNull(map.get("description"));
+                if (desc == null) desc = "";
+                String url = blankToNull(map.get("targetUrl"));
 
                 testCases.add(new TestCaseSource(id, filePath, desc, url));
             }
@@ -51,5 +59,9 @@ public class JsonTestCaseReader implements TestCaseReader {
         }
 
         return testCases;
+    }
+
+    private static String blankToNull(String v) {
+        return v == null || v.isBlank() ? null : v.trim();
     }
 }

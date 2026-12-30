@@ -83,9 +83,17 @@ public class JavaScriptActions<T extends WebDriver> extends BaseActions<T> {
      */
     public void setElementValueUsingJS(By locator, String value) {
         requireJavascriptContext("setElementValueUsingJS");
-        performWithStaleRetry(locator, WaitManager.getDefaultTimeout(), WaitManager.getDefaultPollingTime(),
-                el -> ((JavascriptExecutor) driver).executeScript("arguments[0].value = arguments[1];", el, value));
-        Reporter.log("Set value using JavaScript: " + value + " on element: " + locator.toString(), LogLevel.INFO_BLUE);
+        // the kind of value typed (never the value) helps a heal without a baseline find the right field, as for sendData
+        java.util.Map<String, Object> outer = CallSiteIntent.push(CallSiteIntent.entry(CallSiteIntent.PAYLOAD_KIND, CallSiteIntent.payloadKind(value)));
+        try {
+            performWithStaleRetry(locator, WaitManager.getDefaultTimeout(), WaitManager.getDefaultPollingTime(),
+                    el -> ((JavascriptExecutor) driver).executeScript("arguments[0].value = arguments[1];", el, value));
+        } finally {
+            CallSiteIntent.restore(outer);
+        }
+        // the value itself can be a credential or personal data: the report names only its length
+        Reporter.log("Set value using JavaScript (" + (value == null ? 0 : value.length()) + " characters) on element: " + locator,
+                LogLevel.INFO_BLUE);
     }
 
     /**

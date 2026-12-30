@@ -69,15 +69,16 @@ public class CrossTierHintsTest {
     }
 
     @Test
-    public void uniqueTokenMatch_winsVoting_noHintsEmitted() {
+    public void uniqueTokenMatch_isHandedToTier2_notHealedAtTier1() {
         WebElement only = mock(WebElement.class);
         WebDriver driver = mockDriverWithContainsMatches(List.of(only));
 
         HealingHints hints = new HealingHints();
         WebElement healed = LocatorMutationEngine.tryMutations(By.id("email"), driver, null, hints);
 
-        Assert.assertSame(healed, only, "a unique contains match must heal via voting");
-        Assert.assertTrue(hints.isEmpty(), "a successful Tier-1 heal hands nothing off");
+        Assert.assertNull(healed, "substring votes are evidence, not a cold-start heal");
+        Assert.assertEquals(hints.size(), 1, "the agreed element is a Tier-2 candidate");
+        Assert.assertSame(hints.shortlist().get(0).element(), only);
     }
 
     @Test
@@ -87,8 +88,19 @@ public class CrossTierHintsTest {
         WebDriver driver = mockDriverWithContainsMatches(List.of(a, b));
 
         HealingHints hints = new HealingHints();
-        HealOutcome outcome = BaselineStore.tryAlgorithmicHeal(driver, By.id("email"),
-                Thread.currentThread().getStackTrace(), "clickOnElement", hints);
+        // a cold start means no stored baseline: isolate from whatever earlier runs left in Test-Output
+        String prev = System.getProperty(BaselineStore.DISABLE_DISK_PROPERTY);
+        System.setProperty(BaselineStore.DISABLE_DISK_PROPERTY, "true");
+        BaselineStore.clear();
+        HealOutcome outcome;
+        try {
+            outcome = BaselineStore.tryAlgorithmicHeal(driver, By.id("email"),
+                    Thread.currentThread().getStackTrace(), "clickOnElement", hints);
+        } finally {
+            if (prev == null) System.clearProperty(BaselineStore.DISABLE_DISK_PROPERTY);
+            else System.setProperty(BaselineStore.DISABLE_DISK_PROPERTY, prev);
+            BaselineStore.clear();
+        }
 
         Assert.assertNull(outcome, "cold-start tie must fall through Tier 1");
         Assert.assertEquals(hints.size(), 2,

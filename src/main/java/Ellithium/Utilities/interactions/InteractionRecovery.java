@@ -103,10 +103,11 @@ final class InteractionRecovery {
         return isInteractable(el) ? el : null;
     }
 
+    /** Centres the element at once: a page with {@code scroll-behavior: smooth} would otherwise still be scrolling when the retried click checks its hit point. */
     void scrollToCenter(WebElement el) {
         if (el == null || isNativeMobileContext(driver) || !(driver instanceof JavascriptExecutor js)) return;
         try {
-            js.executeScript("arguments[0].scrollIntoView({block:'center',inline:'center'});", el);
+            js.executeScript("arguments[0].scrollIntoView({block:'center',inline:'center',behavior:'instant'});", el);
         } catch (WebDriverException ignored) {
         }
     }
@@ -145,7 +146,7 @@ final class InteractionRecovery {
             } catch (WebDriverException acceptFailed) {
                 driver.switchTo().alert().dismiss();
             }
-            Reporter.log("[RECOVER] Unexpected alert handled: " + text, LogLevel.INFO_YELLOW);
+            Reporter.log("[RECOVER] Unexpected alert handled: " + Ellithium.core.ai.security.PIIBoundary.redactSecrets(text), LogLevel.INFO_YELLOW);
             return true;
         } catch (NoAlertPresentException none) {
             return false;

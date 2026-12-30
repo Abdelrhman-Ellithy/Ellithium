@@ -28,7 +28,8 @@ public class AllureEnvironmentManagerTest {
         if (tempResultsDir != null && tempResultsDir.exists()) {
             File[] files = tempResultsDir.listFiles();
             if (files != null) {
-                for (File f : files) f.delete();
+                for (File f : files)
+                    f.delete();
             }
             tempResultsDir.delete();
         }
@@ -46,7 +47,7 @@ public class AllureEnvironmentManagerTest {
             props.load(fis);
         }
 
-        assertEqualsValue(props.getProperty("Framework"), "Ellithium 3.3.0");
+        assertEqualsValue(props.getProperty("Framework"), "Ellithium 3.4.0");
         assertNotNull(props.getProperty("Operating.System"), "Operating.System should be recorded");
         assertNotNull(props.getProperty("Java.Version"), "Java.Version should be recorded");
         assertNotNull(props.getProperty("Host.Name"), "Host.Name should be recorded");
@@ -65,7 +66,8 @@ public class AllureEnvironmentManagerTest {
         assertFalse(content.isBlank());
         assertTrue(content.contains("\"name\":"), "Should contain 'name' field");
         assertTrue(content.contains("\"type\":"), "Should contain 'type' field");
-        assertTrue(content.contains("\"reportName\": \"Ellithium Allure Report\""), "Should contain Ellithium report name");
+        assertTrue(content.contains("\"reportName\": \"Ellithium Allure Report\""),
+                "Should contain Ellithium report name");
     }
 
     private void assertEqualsValue(String actual, String expected) {

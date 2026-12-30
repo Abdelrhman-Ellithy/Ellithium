@@ -49,7 +49,23 @@ public class ShadowDomResolverTest {
     }
 
     @Test
-    public void findElement_usesNativeSeleniumFirstWithoutJs() {
+    public void findElement_answersOpenRootsWithOneScript() {
+        WebElement host = mock(WebElement.class);
+        WebElement shadowButton = mock(WebElement.class);
+        when(driver.executeScript(eq(ShadowDomResolver.SHADOW_SCAN_SCRIPT), any(), any(), any()))
+                .thenReturn(List.of(List.of(shadowButton), List.of()));
+
+        WebElement result = ShadowDomResolver.findElement(driver, By.cssSelector("button.submit"));
+
+        assertNotNull(result);
+        assertSame(result, shadowButton);
+        // one script for every open root: no per-element shadow-root round trips
+        verify(host, never()).getShadowRoot();
+        verify(driver, never()).findElements(By.cssSelector("*"));
+    }
+
+    @Test
+    public void findElement_fallsBackToTheNativeScanWhenTheScriptGivesNoAnswer() {
         WebElement host = mock(WebElement.class);
         SearchContext shadow = mock(SearchContext.class);
         WebElement shadowButton = mock(WebElement.class);
@@ -62,8 +78,20 @@ public class ShadowDomResolverTest {
 
         assertNotNull(result);
         assertSame(result, shadowButton);
-        // Verify ZERO javascript execution occurred!
-        verify(driver, never()).executeScript(anyString(), any());
+    }
+
+    @Test
+    public void findElement_probesCustomElementsNativelyForClosedRoots() {
+        WebElement closedHost = mock(WebElement.class);
+        SearchContext closed = mock(SearchContext.class);
+        WebElement inside = mock(WebElement.class);
+        when(driver.executeScript(eq(ShadowDomResolver.SHADOW_SCAN_SCRIPT), any(), any(), any()))
+                .thenReturn(List.of(List.of(), List.of(closedHost)));     // no open-root hit; one custom element without an open root
+        when(closedHost.getShadowRoot()).thenReturn(closed);
+        when(closed.findElements(By.cssSelector("button.submit"))).thenReturn(List.of(inside));
+
+        assertSame(ShadowDomResolver.findElement(driver, By.cssSelector("button.submit")), inside);
+        verify(driver, never()).findElements(By.cssSelector("*"));
     }
 
     @Test
@@ -112,10 +140,10 @@ public class ShadowDomResolverTest {
 
         List<WebElement> results = ShadowDomResolver.findElements(driver, By.cssSelector(".item"));
 
+        // the script gives no answer on this mock, so the native scan finds both
         assertEquals(results.size(), 2);
         assertTrue(results.contains(el1));
         assertTrue(results.contains(el2));
-        verify(driver, never()).executeScript(anyString(), any());
     }
 
     @Test

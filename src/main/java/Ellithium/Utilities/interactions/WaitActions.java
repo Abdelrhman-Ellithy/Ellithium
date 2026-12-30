@@ -37,6 +37,11 @@ public class WaitActions <T extends WebDriver> extends BaseActions<T>{
     }
 
     public  void waitForElementToDisappear( By locator, int timeout, int pollingEvery, boolean heal) {
+        // a target healed in another frame is waited on there, then the caller is back in its own frame
+        inActionScopeRun(() -> waitForElementToDisappearInScope(locator, timeout, pollingEvery, heal));
+    }
+
+    private void waitForElementToDisappearInScope( By locator, int timeout, int pollingEvery, boolean heal) {
         requireLocator(locator);
         Reporter.log("Waiting for Element To Disappear: " + locator.toString()
                 + (heal ? " [heal on timeout]" : ""), LogLevel.INFO_BLUE);
@@ -69,13 +74,13 @@ public class WaitActions <T extends WebDriver> extends BaseActions<T>{
                 + (heal ? " [heal on timeout]" : ""), LogLevel.INFO_BLUE);
         By normalized = BaseActions.normalizeLocator(locator);
         try {
-            return getFluentWait(timeout,pollingEvery)
-                    .until(ExpectedConditions.elementToBeClickable(normalized));
+            return captureOwnHit(normalized, getFluentWait(timeout,pollingEvery)
+                    .until(ExpectedConditions.elementToBeClickable(normalized)));
         } catch (WebDriverException e) {
             WebElement shadowElement = ShadowDomResolver.findElement(driver, normalized);
             if (shadowElement != null) {
-                return getFluentWait(Math.min(timeout, HEAL_RETRY_TIMEOUT), pollingEvery)
-                        .until(ExpectedConditions.elementToBeClickable(shadowElement));
+                return captureOwnHit(normalized, getFluentWait(Math.min(timeout, HEAL_RETRY_TIMEOUT), pollingEvery)
+                        .until(ExpectedConditions.elementToBeClickable(shadowElement)));
             }
             if (!heal || SeleniumFailurePolicy.isTerminal(e)) throw e;
             WebElement element = findWebElement(normalized);
@@ -124,11 +129,11 @@ public class WaitActions <T extends WebDriver> extends BaseActions<T>{
                 + (heal ? " [heal on timeout]" : ""), LogLevel.INFO_BLUE);
         By normalized = BaseActions.normalizeLocator(locator);
         try {
-            return getFluentWait(timeout,pollingEvery)
-                    .until(ExpectedConditions.presenceOfElementLocated(normalized));
+            return captureOwnHit(normalized, getFluentWait(timeout,pollingEvery)
+                    .until(ExpectedConditions.presenceOfElementLocated(normalized)));
         } catch (WebDriverException e) {
             WebElement shadowElement = ShadowDomResolver.findElement(driver, normalized);
-            if (shadowElement != null) return shadowElement;
+            if (shadowElement != null) return captureOwnHit(normalized, shadowElement);
             if (!heal || SeleniumFailurePolicy.isTerminal(e)) throw e;
             return findWebElement(normalized);
         }
@@ -158,13 +163,13 @@ public class WaitActions <T extends WebDriver> extends BaseActions<T>{
         try {
             getFluentWait(timeout,pollingEvery)
                     .until(ExpectedConditions.textToBePresentInElementLocated(normalized, text));
-            return driver.findElement(normalized);
+            return captureOwnHit(normalized, driver.findElement(normalized));
         } catch (WebDriverException e) {
             WebElement shadowElement = ShadowDomResolver.findElement(driver, normalized);
             if (shadowElement != null) {
                 getFluentWait(Math.min(timeout, HEAL_RETRY_TIMEOUT), pollingEvery)
                         .until(ExpectedConditions.textToBePresentInElement(shadowElement, text));
-                return shadowElement;
+                return captureOwnHit(normalized, shadowElement);
             }
             if (!heal || SeleniumFailurePolicy.isTerminal(e)) throw e;
             WebElement element = findWebElement(normalized);
@@ -186,6 +191,11 @@ public class WaitActions <T extends WebDriver> extends BaseActions<T>{
     }
 
     public  boolean waitForElementToBeSelected( By locator, int timeout, int pollingEvery, boolean heal) {
+        // returns a value only: a target healed in another frame is waited on there, then the caller is back in its own frame
+        return inActionScope(() -> waitForElementToBeSelectedInScope(locator, timeout, pollingEvery, heal));
+    }
+
+    private boolean waitForElementToBeSelectedInScope( By locator, int timeout, int pollingEvery, boolean heal) {
         Reporter.log("Waiting for Element to be Selected: " + locator.toString()
                 + (heal ? " [heal on timeout]" : ""), LogLevel.INFO_BLUE);
         By normalized = BaseActions.normalizeLocator(locator);
@@ -218,6 +228,11 @@ public class WaitActions <T extends WebDriver> extends BaseActions<T>{
     }
 
     public  boolean waitForElementAttributeToBe( By locator, String attribute, String value, int timeout, int pollingEvery, boolean heal) {
+        // returns a value only: a target healed in another frame is waited on there, then the caller is back in its own frame
+        return inActionScope(() -> waitForElementAttributeToBeInScope(locator, attribute, value, timeout, pollingEvery, heal));
+    }
+
+    private boolean waitForElementAttributeToBeInScope( By locator, String attribute, String value, int timeout, int pollingEvery, boolean heal) {
         Reporter.log("Waiting for Element Attribute: '" + attribute + "' to be: '" + value + "' for Element: " + locator.toString()
                 + (heal ? " [heal on timeout]" : ""), LogLevel.INFO_BLUE);
         By normalized = BaseActions.normalizeLocator(locator);
@@ -250,6 +265,11 @@ public class WaitActions <T extends WebDriver> extends BaseActions<T>{
     }
 
     public  boolean waitForElementAttributeContains( By locator, String attribute, String value, int timeout, int pollingEvery, boolean heal) {
+        // returns a value only: a target healed in another frame is waited on there, then the caller is back in its own frame
+        return inActionScope(() -> waitForElementAttributeContainsInScope(locator, attribute, value, timeout, pollingEvery, heal));
+    }
+
+    private boolean waitForElementAttributeContainsInScope( By locator, String attribute, String value, int timeout, int pollingEvery, boolean heal) {
         Reporter.log("Waiting for Element Attribute: '" + attribute + "' to contain: '" + value + "' for Element: " + locator.toString()
                 + (heal ? " [heal on timeout]" : ""), LogLevel.INFO_BLUE);
         By normalized = BaseActions.normalizeLocator(locator);
@@ -400,6 +420,11 @@ public class WaitActions <T extends WebDriver> extends BaseActions<T>{
     }
 
     public  boolean waitForElementToBeEnabled( By locator, int timeout, int pollingEvery, boolean heal) {
+        // returns a value only: a target healed in another frame is waited on there, then the caller is back in its own frame
+        return inActionScope(() -> waitForElementToBeEnabledInScope(locator, timeout, pollingEvery, heal));
+    }
+
+    private boolean waitForElementToBeEnabledInScope( By locator, int timeout, int pollingEvery, boolean heal) {
         Reporter.log("Waiting for Element to be Enabled: " + locator.toString()
                 + (heal ? " [heal on timeout]" : ""), LogLevel.INFO_BLUE);
         By normalized = BaseActions.normalizeLocator(locator);
@@ -465,6 +490,11 @@ public class WaitActions <T extends WebDriver> extends BaseActions<T>{
     }
 
     public  boolean waitForElementSelectionStateToBe( By locator, boolean selected, int timeout, int pollingEvery, boolean heal) {
+        // returns a value only: a target healed in another frame is waited on there, then the caller is back in its own frame
+        return inActionScope(() -> waitForElementSelectionStateToBeInScope(locator, selected, timeout, pollingEvery, heal));
+    }
+
+    private boolean waitForElementSelectionStateToBeInScope( By locator, boolean selected, int timeout, int pollingEvery, boolean heal) {
         Reporter.log("Waiting for Element Selection State to be: " + selected + " for Element: " + locator.toString()
                 + (heal ? " [heal on timeout]" : ""), LogLevel.INFO_BLUE);
         By normalized = BaseActions.normalizeLocator(locator);
@@ -497,6 +527,11 @@ public class WaitActions <T extends WebDriver> extends BaseActions<T>{
     }
 
     public  boolean waitForTextToBePresentInElementValue( By locator, String text, int timeout, int pollingEvery, boolean heal) {
+        // returns a value only: a target healed in another frame is waited on there, then the caller is back in its own frame
+        return inActionScope(() -> waitForTextToBePresentInElementValueInScope(locator, text, timeout, pollingEvery, heal));
+    }
+
+    private boolean waitForTextToBePresentInElementValueInScope( By locator, String text, int timeout, int pollingEvery, boolean heal) {
         Reporter.log("Waiting for Text to be Present in Element Value: '" + text + "' for Element: " + locator.toString()
                 + (heal ? " [heal on timeout]" : ""), LogLevel.INFO_BLUE);
         By normalized = BaseActions.normalizeLocator(locator);
@@ -542,6 +577,11 @@ public class WaitActions <T extends WebDriver> extends BaseActions<T>{
     }
 
     public  boolean waitForNumberOfElementsToBeMoreThan( By locator, int number, int timeout, int pollingEvery, boolean heal) {
+        // returns a value only: a target healed in another frame is waited on there, then the caller is back in its own frame
+        return inActionScope(() -> waitForNumberOfElementsToBeMoreThanInScope(locator, number, timeout, pollingEvery, heal));
+    }
+
+    private boolean waitForNumberOfElementsToBeMoreThanInScope( By locator, int number, int timeout, int pollingEvery, boolean heal) {
         Reporter.log("Waiting for Number of Elements to be More Than: " + number + " for Element: " + locator.toString()
                 + (heal ? " [heal on timeout]" : ""), LogLevel.INFO_BLUE);
         By normalized = BaseActions.normalizeLocator(locator);
@@ -582,6 +622,11 @@ public class WaitActions <T extends WebDriver> extends BaseActions<T>{
     }
 
     public  boolean waitForNumberOfElementsToBeLessThan( By locator, int number, int timeout, int pollingEvery, boolean heal) {
+        // returns a value only: a target healed in another frame is waited on there, then the caller is back in its own frame
+        return inActionScope(() -> waitForNumberOfElementsToBeLessThanInScope(locator, number, timeout, pollingEvery, heal));
+    }
+
+    private boolean waitForNumberOfElementsToBeLessThanInScope( By locator, int number, int timeout, int pollingEvery, boolean heal) {
         Reporter.log("Waiting for Number of Elements to be Less Than: " + number + " for Element: " + locator.toString()
                 + (heal ? " [heal on timeout]" : ""), LogLevel.INFO_BLUE);
         By normalized = BaseActions.normalizeLocator(locator);
@@ -626,6 +671,11 @@ public class WaitActions <T extends WebDriver> extends BaseActions<T>{
     }
 
     public  boolean waitForNumberOfElementsToBe( By locator, int number, int timeout, int pollingEvery, boolean heal) {
+        // returns a value only: a target healed in another frame is waited on there, then the caller is back in its own frame
+        return inActionScope(() -> waitForNumberOfElementsToBeInScope(locator, number, timeout, pollingEvery, heal));
+    }
+
+    private boolean waitForNumberOfElementsToBeInScope( By locator, int number, int timeout, int pollingEvery, boolean heal) {
         Reporter.log("Waiting for Number of Elements to be: " + number + " for Element: " + locator.toString()
                 + (heal ? " [heal on timeout]" : ""), LogLevel.INFO_BLUE);
         By normalized = BaseActions.normalizeLocator(locator);

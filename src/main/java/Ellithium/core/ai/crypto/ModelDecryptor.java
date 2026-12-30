@@ -3,7 +3,6 @@ package Ellithium.core.ai.crypto;
 import Ellithium.core.logging.LogLevel;
 import Ellithium.core.reporting.Reporter;
 
-import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
@@ -74,6 +73,16 @@ public class ModelDecryptor {
         }
         try {
             String suffix = resourcePath.substring(resourcePath.lastIndexOf('.'));
+            if (System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).contains("win")) {
+                // Windows cannot delete a loaded DLL, so a per-JVM temp copy leaks: reuse ONE verified copy per library version instead
+                try {
+                    java.nio.file.Path cached = windowsCachedLibrary(libBytes, suffix);
+                    if (cached != null) return loadLibraryFile(cached.toFile());
+                } finally {
+                    java.util.Arrays.fill(libBytes, (byte) 0);
+                }
+                return false;
+            }
             java.nio.file.Path tmp = createSecureTempFile(suffix);
             Runtime.getRuntime().addShutdownHook(Thread.ofPlatform().name("ell-native-cleanup").unstarted(() -> {
                 try { Files.deleteIfExists(tmp); } catch (Exception ignored) {}
@@ -89,6 +98,59 @@ public class ModelDecryptor {
         } catch (IOException e) {
             Reporter.log("[TIER 2] ModelDecryptor: failed to write temp native library: " + e.getMessage(), LogLevel.WARN);
             return false;
+        }
+    }
+
+    /**
+     * {@code %TEMP%\ellithium-native\ellcrypto-<sha256>.dll}: written once (owner-only staging file, atomic move), byte-verified against the
+     * jar before every load, reused by every later JVM. Also removes copies leaked by earlier versions (older than 6 hours; a copy still
+     * loaded by a running JVM is locked by Windows and stays). Returns null when no verified copy can be produced.
+     */
+    private static java.nio.file.Path windowsCachedLibrary(byte[] libBytes, String suffix) {
+        try {
+            String key = java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(libBytes)).substring(0, 16);
+            java.nio.file.Path root = java.nio.file.Paths.get(System.getProperty("java.io.tmpdir"), "ellithium-native");
+            java.nio.file.Path lib = root.resolve(NATIVE_BASE_NAME + "-" + key + suffix);
+            if (!sameBytes(lib, libBytes)) {
+                Files.createDirectories(root);
+                java.nio.file.Path staging = createSecureTempFile(suffix);
+                try {
+                    Files.write(staging, libBytes);
+                    try {
+                        Files.move(staging, lib, java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+                    } catch (IOException raceOrInUse) {
+                        // another JVM published it first, or a mismatching copy is loaded elsewhere: verified below
+                    }
+                } finally {
+                    try { Files.deleteIfExists(staging); } catch (Exception ignored) {}
+                }
+                if (!sameBytes(lib, libBytes)) return null;
+            }
+            sweepLeakedCopies(root, lib, suffix);
+            return lib;
+        } catch (Exception e) {
+            Reporter.log("[TIER 2] ModelDecryptor: native library cache unavailable: " + e.getClass().getSimpleName(), LogLevel.DEBUG);
+            return null;
+        }
+    }
+
+    private static boolean sameBytes(java.nio.file.Path p, byte[] expected) {
+        try {
+            return Files.isRegularFile(p) && Files.size(p) == expected.length && java.util.Arrays.equals(Files.readAllBytes(p), expected);
+        } catch (IOException e) {
+            return false;
+        }
+    }
+
+    private static void sweepLeakedCopies(java.nio.file.Path root, java.nio.file.Path keep, String suffix) {
+        long cutoff = System.currentTimeMillis() - 6 * 3_600_000L;
+        for (java.nio.file.Path dir : new java.nio.file.Path[]{root.getParent(), root}) {
+            try (java.nio.file.DirectoryStream<java.nio.file.Path> ds = Files.newDirectoryStream(dir, NATIVE_BASE_NAME + "*" + suffix)) {
+                for (java.nio.file.Path p : ds) {
+                    if (p.equals(keep) || !Files.isRegularFile(p) || Files.getLastModifiedTime(p).toMillis() >= cutoff) continue;
+                    try { Files.deleteIfExists(p); } catch (Exception ignored) {}
+                }
+            } catch (Exception ignored) {}
         }
     }
 
@@ -131,8 +193,8 @@ public class ModelDecryptor {
     }
 
     private static String nativeResourcePath() {
-        String os   = System.getProperty("os.name", "").toLowerCase();
-        String arch = System.getProperty("os.arch", "").toLowerCase();
+        String os   = System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT);
+        String arch = System.getProperty("os.arch", "").toLowerCase(java.util.Locale.ROOT);
 
         String osTag, ext;
         if      (os.contains("win"))                           { osTag = "windows"; ext = "dll";   }
@@ -159,10 +221,7 @@ public class ModelDecryptor {
     }
 
     private static byte[] readAllBytes(InputStream is) throws IOException {
-        ByteArrayOutputStream buf = new ByteArrayOutputStream();
-        byte[] chunk = new byte[8192];
-        int n;
-        while ((n = is.read(chunk)) != -1) buf.write(chunk, 0, n);
-        return buf.toByteArray();
+        // same bytes; avoids the growing 8 KB-chunk buffer and its final copy (~100 MB peak for the ~35 MB model)
+        return is.readAllBytes();
     }
 }

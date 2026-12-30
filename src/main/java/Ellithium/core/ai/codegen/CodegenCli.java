@@ -147,7 +147,7 @@ public final class CodegenCli {
     }
 
     private static LocalDriverType browserOf(String name) {
-        return switch (name.trim().toLowerCase()) {
+        return switch (name.trim().toLowerCase(java.util.Locale.ROOT)) {
             case "edge" -> LocalDriverType.Edge;
             case "firefox" -> LocalDriverType.FireFox;
             case "safari" -> LocalDriverType.Safari;
@@ -172,7 +172,7 @@ public final class CodegenCli {
             StringBuilder sb = new StringBuilder();
             for (String p : parts) {
                 if (p.isEmpty()) continue;
-                sb.append(Character.toUpperCase(p.charAt(0))).append(p.substring(1).toLowerCase());
+                sb.append(Character.toUpperCase(p.charAt(0))).append(p.substring(1).toLowerCase(java.util.Locale.ROOT));
             }
             String name = sb.toString();
             if (name.isEmpty()) name = "Recorded";

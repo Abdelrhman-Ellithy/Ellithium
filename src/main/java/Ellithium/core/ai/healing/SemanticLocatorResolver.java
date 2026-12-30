@@ -41,6 +41,10 @@ import java.util.Set;
  * (skipped for Appium since RelativeLocator requires a Chromium backend).</p>
  */
 public class SemanticLocatorResolver {
+    // compiled once (were String.matches / replaceAll / split calls that compile the regex on every call)
+    private static final java.util.regex.Pattern LOCATOR_PUNCTUATION = java.util.regex.Pattern.compile("[.#\\[\\]'\"=>~+*:,()/\\\\_\\-]");
+    private static final java.util.regex.Pattern WHITESPACE_RUN = java.util.regex.Pattern.compile("\\s+");
+
 
     // Graded f2 strategy weights by tier (gold = most stable test attrs … iron = structural/relational).
     private static final double F2_GOLD = 1.00, F2_SILVER = 0.75, F2_BRONZE = 0.50, F2_IRON = 0.30;
@@ -115,6 +119,20 @@ public class SemanticLocatorResolver {
                                             ElementFingerprint baseline) {
         if (locatorValue != null && !locatorValue.isBlank()) {
             By brokenBy = rebuildLocator(locatorValue);
+            // the request carries the value without its "By.x:" prefix, so the rebuild fails; at cold start the broken locator itself
+            // is taken from the healing context (with a baseline the pre-pass keeps its previous behaviour)
+            Ellithium.core.ai.context.HealingContext heal = Ellithium.core.ai.context.HealingContext.currentOptional().orElse(null);
+            if (brokenBy == null && baseline == null && heal != null && heal.brokenLocator() != null) {
+                // same acceptance as the Tier-1 cold mutation pass: whole-value hit, displayed when the action needs it, and an element the
+                // action can act on
+                ColdIntent intent = ColdIntent.of(heal.brokenLocator(), heal.actionType());
+                LocatorMutationEngine.MutationHit hit = LocatorMutationEngine.findMutationHit(
+                        heal.brokenLocator(), driver, null, null, intent.needsVisibleTarget());
+                if (hit != null && intent.compatibleLive(driver, hit.element())) {
+                    hits.add(new Ellithium.core.ai.models.SemanticHit(hit.element(), 0.95, "mutation"));
+                }
+                return;
+            }
             if (brokenBy != null) {
                 WebElement mutationMatch = LocatorMutationEngine.tryMutations(brokenBy, driver, baseline);
                 if (mutationMatch != null) {
@@ -205,7 +223,9 @@ public class SemanticLocatorResolver {
 
     public static double strategyWeightForAttrs(java.util.Map<String, Object> attrs, List<String> names) {
         if (attrs == null || names == null || names.isEmpty()) return Double.NaN;
-        String id   = lc(attrs.get("id")),   nm    = lc(attrs.get("name")),  testid = lc(attrs.get("data-testid"));
+        String id   = lc(attrs.get("id")),   nm    = lc(attrs.get("name"));
+        java.util.List<String> identityValues = new java.util.ArrayList<>();
+        for (String iv : Ellithium.core.ai.models.AttrBag.rawIdentityValues(attrs)) identityValues.add(iv.toLowerCase(java.util.Locale.ROOT));
         String aria = lc(attrs.get("aria-label")), accId = lc(attrs.get("accessibility-id"));
         String cdesc = lc(attrs.get("content-desc")), resId = lc(attrs.get("resource-id"));
         String allattrs = lc(attrs.get("allattrs")), text = lc(attrs.get("text"));
@@ -213,11 +233,11 @@ public class SemanticLocatorResolver {
         double best = Double.NaN;
         for (String raw : names) {
             if (raw == null || raw.isBlank()) continue;
-            String n = raw.toLowerCase();
+            String n = raw.toLowerCase(java.util.Locale.ROOT);
             // Gold: stable attribute exact match, but only when the value is not auto-generated.
-            if ((eq(id, n) && !looksDynamic(id))
-                    || (eq(nm, n) && !looksDynamic(nm))
-                    || (eq(testid, n) && !looksDynamic(testid))
+            if ((eq(id, n) && !Ellithium.core.ai.locators.LocatorTechniques.looksGeneratedIdentifier(id))
+                    || (eq(nm, n) && !Ellithium.core.ai.locators.LocatorTechniques.looksGeneratedIdentifier(nm))
+                    || identityValues.stream().anyMatch(v -> eq(v, n) && !Ellithium.core.ai.locators.LocatorTechniques.looksGeneratedIdentifier(v))
                     || eq(aria, n)
                     || eq(accId, n)
                     || eq(cdesc, n)
@@ -225,7 +245,7 @@ public class SemanticLocatorResolver {
                 return F2_GOLD;
             }
             // Auto-generated values matched exactly are capped at silver.
-            if (eq(id, n) || eq(nm, n) || eq(testid, n)) {
+            if (eq(id, n) || eq(nm, n) || identityValues.stream().anyMatch(v -> eq(v, n))) {
                 best = nanMax(best, F2_SILVER);
             }
             if (eq(text, n) || has(text, n) || has(allattrs, n)) {
@@ -235,21 +255,7 @@ public class SemanticLocatorResolver {
         return best;
     }
 
-    /**
-     * Returns true when an attribute value looks auto-generated (UUID, pure numeric, framework
-     * auto-id, short random hex, or numeric-suffix pattern) and is therefore unreliable as a
-     * gold-confidence locator signal.
-     */
-    static boolean looksDynamic(String value) {
-        if (value == null || value.isBlank()) return false;
-        if (value.matches("\\{?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\}?")) return true;
-        if (value.matches("[0-9]+")) return true;
-        if (value.matches(":[a-zA-Z][a-zA-Z0-9]{0,4}:")) return true;
-        if (value.length() <= 12 && value.matches("[0-9a-f]{4,12}")) return true;
-        return value.matches(".*[-_][0-9]+");
-    }
-
-    private static String lc(Object o) { return o == null ? null : o.toString().toLowerCase(); }
+    private static String lc(Object o) { return o == null ? null : o.toString().toLowerCase(java.util.Locale.ROOT); }
     private static boolean eq(String a, String n) { return a != null && a.equals(n); }
     private static boolean has(String a, String n) { return a != null && !a.isEmpty() && a.contains(n); }
     private static boolean suffixEq(String resId, String n) {
@@ -298,10 +304,21 @@ public class SemanticLocatorResolver {
         collectMutationHits(mutationHits, locatorValue, driver, baseline);
         if (!mutationHits.isEmpty()) {
             WebElement el = mutationHits.get(0).element;
+            // with a baseline the hit was cross-validated against it: report that similarity (it gates storing and patching), never a fixed value
+            double score = 0.95;
+            if (baseline != null) {
+                By brokenBy = rebuildLocator(locatorValue);
+                LocatorMutationEngine.MutationHit validated = brokenBy == null ? null : LocatorMutationEngine.findMutationHit(brokenBy, driver, baseline, null);
+                if (validated == null || !el.equals(validated.element())) {
+                    HealingTelemetryStore.record(2, locatorValue, null, 0.0, false);
+                    return null;
+                }
+                score = validated.score();
+            }
             By loc = ElementFingerprint.reconstructLocator(el);
             String locStr = loc != null ? loc.toString() : "";
-            HealingTelemetryStore.record(2, locatorValue, locStr, 0.95, true);
-            return HealOutcome.of(el, loc, 0.95, 2);
+            HealingTelemetryStore.record(2, locatorValue, locStr, score, true);
+            return HealOutcome.of(el, loc, score, 2);
         }
 
         ElementCategory category = categorizeAction(actionType);
@@ -338,6 +355,10 @@ public class SemanticLocatorResolver {
             HealingTelemetryStore.record(2, locatorValue, null, 0.0, false);
             return null;
         }
+        if (baseline == null && !coldSafeguardsPass(driver, best.element)) {
+            HealingTelemetryStore.record(2, locatorValue, null, 0.0, false);
+            return null;
+        }
 
         By cleanLocator = ElementFingerprint.reconstructLocator(best.element);
         String cleanLocatorStr = cleanLocator != null ? cleanLocator.toString() : "";
@@ -346,6 +367,22 @@ public class SemanticLocatorResolver {
                 best.desc, cleanLocatorStr, scoreStr), LogLevel.INFO_GREEN);
         HealingTelemetryStore.record(2, locatorValue, cleanLocatorStr, best.score, true);
         return HealOutcome.of(best.element, cleanLocator, best.score, 2);
+    }
+
+    /**
+     * Cold start (this path decides alone only when the ensemble is unavailable): the same safeguards as the ensemble's cold gate -
+     * a locator that names its target or a call site that does, never a sibling of the missing target, never a disabled field for
+     * typing, an element the action can act on. Unknown attributes never block.
+     */
+    static boolean coldSafeguardsPass(WebDriver driver, WebElement el) {
+        Ellithium.core.ai.context.HealingContext heal = Ellithium.core.ai.context.HealingContext.currentOptional().orElse(null);
+        if (heal == null || heal.brokenLocator() == null) return true;
+        ColdIntent intent = ColdIntent.of(heal.brokenLocator(), heal.actionType());
+        if (!intent.informative()) return false;
+        List<java.util.Map<String, Object>> attrs = Ellithium.core.ai.dom.CandidateAttributeBatcher.fetch(driver, List.of(el));
+        if (attrs == null || attrs.isEmpty() || attrs.get(0) == null) return true;
+        java.util.Map<String, Object> a = attrs.get(0);
+        return !intent.siblingSwap(a) && !intent.typingBlocked(a) && !Double.isInfinite(intent.adjustment(a));
     }
 
     /** Result of cross-validating a candidate pool: the winning element, its score, and its source description. */
@@ -521,9 +558,9 @@ public class SemanticLocatorResolver {
         if (colon >= 0 && colon < raw.length() - 1) {
             raw = raw.substring(colon + 1);
         }
-        String clean = raw.replaceAll("[.#\\[\\]'\"=>~+*:,()/\\\\_\\-]", " ").trim();
+        String clean = LOCATOR_PUNCTUATION.matcher(raw).replaceAll(" ").trim();
         List<String> discriminativeTokens = new ArrayList<>();
-        for (String t : clean.split("\\s+")) {
+        for (String t : WHITESPACE_RUN.split(clean)) {
             String lc = t.toLowerCase(java.util.Locale.ROOT).trim();
             if (lc.length() >= 2 && !SemanticNameExtractor.isStateOrUtilityModifier(lc)) {
                 discriminativeTokens.add(lc);
@@ -558,9 +595,9 @@ public class SemanticLocatorResolver {
         if (text != null && text.length() <= 100) candText.append(" ").append(text);
         if (role != null) candText.append(" ").append(role);
 
-        String candAll = candText.toString().replaceAll("[.#\\[\\]'\"=>~+*:,()/\\\\_\\-]", " ");
+        String candAll = LOCATOR_PUNCTUATION.matcher(candText.toString()).replaceAll(" ");
         Set<String> candTokens = new HashSet<>();
-        for (String ct : candAll.split("\\s+")) {
+        for (String ct : WHITESPACE_RUN.split(candAll)) {
             if (!ct.isBlank()) candTokens.add(ct);
         }
 
@@ -615,7 +652,7 @@ public class SemanticLocatorResolver {
                     boolean isSelectTag = "select".equals(tag);
                     boolean isComboboxRole = "combobox".equals(role) || "listbox".equals(role);
                     boolean isDropdownContainer = cls != null && (cls.contains("dropdown") || cls.contains("select")
-                            || cls.contains("many2one") || cls.contains("picker") || cls.contains("choices"));
+                            || cls.contains("picker") || cls.contains("choices"));
                     if (isSelectTag || isComboboxRole || isDropdownContainer) {
                         tagAffinity = 1.00;
                     } else {
@@ -851,7 +888,7 @@ public class SemanticLocatorResolver {
 
         for (String name : names) {
             if (name.isBlank()) continue;
-            String lower = name.toLowerCase();
+            String lower = name.toLowerCase(java.util.Locale.ROOT);
 
             addTestAttrStrategies(gold, lower);
             if (isMobile) addMobileGoldStrategies(gold, name, lower);
@@ -920,33 +957,27 @@ public class SemanticLocatorResolver {
                 "div preceding text '" + name + "'"));
     }
 
+    /** XPath predicate selecting attributes whose NAME carries an identity word (data-*, *test*, *qa*, *id*, *key*, ...). */
+    private static final String IDENTITY_ATTR_NAME =
+            "starts-with(name(),'data-') or contains(name(),'test') or contains(name(),'qa-') or contains(name(),'-qa')"
+            + " or contains(name(),'e2e') or contains(name(),'automation') or contains(name(),'-id') or contains(name(),'id-')"
+            + " or contains(name(),'_id') or contains(name(),'key') or contains(name(),'field') or contains(name(),'component')"
+            + " or name()='cy' or contains(name(),'-cy')";
+
     private static void addTestAttrStrategies(List<LocatorAttempt> out, String lower) {
-        out.add(attempt(By.cssSelector("[data-id='"  + lower + "']"), "[data-id='" + lower + "']"));
-        out.add(attempt(By.cssSelector("[data-id*='" + lower + "']"), "[data-id*='" + lower + "']"));
-        out.add(attempt(By.cssSelector("[data-testid='"  + lower + "']"), "[data-testid='" + lower + "']"));
-        out.add(attempt(By.cssSelector("[data-testid*='" + lower + "']"), "[data-testid*='" + lower + "']"));
-        out.add(attempt(By.cssSelector("[data-test='"    + lower + "']"), "[data-test='" + lower + "']"));
-        out.add(attempt(By.cssSelector("[data-test*='"   + lower + "']"), "[data-test*='" + lower + "']"));
-        out.add(attempt(By.cssSelector("[data-qa='"      + lower + "']"), "[data-qa='" + lower + "']"));
-        out.add(attempt(By.cssSelector("[data-qa*='"     + lower + "']"), "[data-qa*='" + lower + "']"));
-        out.add(attempt(By.cssSelector("[data-cy='"            + lower + "']"), "[data-cy='" + lower + "']"));
-        out.add(attempt(By.cssSelector("[data-cy*='"           + lower + "']"), "[data-cy*='" + lower + "']"));
-        out.add(attempt(By.cssSelector("[data-e2e='"           + lower + "']"), "[data-e2e='" + lower + "']"));
-        out.add(attempt(By.cssSelector("[data-e2e*='"          + lower + "']"), "[data-e2e*='" + lower + "']"));
-        out.add(attempt(By.cssSelector("[data-automation='"    + lower + "']"), "[data-automation='" + lower + "']"));
-        out.add(attempt(By.cssSelector("[data-automation*='"   + lower + "']"), "[data-automation*='" + lower + "']"));
-        out.add(attempt(By.cssSelector("[data-automation-id='" + lower + "']"), "[data-automation-id='" + lower + "']"));
-        out.add(attempt(By.cssSelector("[data-automation-id*='"+ lower + "']"), "[data-automation-id*='" + lower + "']"));
+        String lit = xpathLiteral(lower);
+        out.add(attempt(By.xpath("//*[@*[" + IDENTITY_ATTR_NAME + "][.=" + lit + "]]"), "identity attribute = '" + lower + "'"));
+        out.add(attempt(By.xpath("//*[@*[" + IDENTITY_ATTR_NAME + "][contains(.," + lit + ")]]"), "identity attribute contains '" + lower + "'"));
     }
 
     private static void addSilverStrategies(List<LocatorAttempt> out, String name, String lower, String scopePrefix) {
         out.add(attempt(By.id(name),  "id='" + name + "' (exact)"));
         out.add(attempt(By.id(lower), "id='" + lower + "' (exact lower)"));
-        out.add(attempt(By.cssSelector("[aria-label='" + name  + "']"), "aria-label='" + name + "'"));
-        out.add(attempt(By.cssSelector("[aria-label='" + lower + "']"), "aria-label='" + lower + "'"));
-        out.add(attempt(By.cssSelector("[formcontrolname='" + lower + "']"), "formcontrolname='" + lower + "'"));
-        out.add(attempt(By.cssSelector("[formcontrolname*='" + lower + "']"), "formcontrolname*='" + lower + "'"));
-        out.add(attempt(By.cssSelector("[ng-model*='" + lower + "']"), "ng-model*='" + lower + "'"));
+        out.add(attempt(By.cssSelector("[aria-label='" + cssAttrValue(name) + "']"), "aria-label='" + name + "'"));
+        out.add(attempt(By.cssSelector("[aria-label='" + cssAttrValue(lower) + "']"), "aria-label='" + lower + "'"));
+        out.add(attempt(By.cssSelector("[formcontrolname='" + cssAttrValue(lower) + "']"), "formcontrolname='" + lower + "'"));
+        out.add(attempt(By.cssSelector("[formcontrolname*='" + cssAttrValue(lower) + "']"), "formcontrolname*='" + lower + "'"));
+        out.add(attempt(By.cssSelector("[ng-model*='" + cssAttrValue(lower) + "']"), "ng-model*='" + lower + "'"));
     }
 
     private static void addInputStrategies(List<LocatorAttempt> out, String name, String lower,
@@ -1032,7 +1063,6 @@ public class SemanticLocatorResolver {
         out.add(attempt(By.xpath(multiCaseXpath("select", "id",         name, scopePrefix)), "select[id~='"         + name + "']"));
         out.add(attempt(By.xpath(multiCaseXpath("select", "name",       name, scopePrefix)), "select[name~='"       + name + "']"));
         out.add(attempt(By.xpath(multiCaseXpath("select", "aria-label", name, scopePrefix)), "select[aria-label~='" + name + "']"));
-        out.add(attempt(By.xpath(scopePrefix + "div[contains(@class,'o_field_many2one') and .//input[@id=" + xpathLiteral(name) + " or @name=" + xpathLiteral(name) + "]]"), "odoo many2one '" + name + "'"));
         out.add(attempt(By.xpath("//label[contains(normalize-space(text())," + xpathLiteral(name) + ")]/following::select[1]"),
                 "select after label '" + name + "'"));
         out.add(attempt(By.xpath("//label[contains(normalize-space(text())," + xpathLiteral(name) + ")]/following::*[@role='combobox'][1]"),
@@ -1050,14 +1080,14 @@ public class SemanticLocatorResolver {
         out.add(attempt(By.xpath(multiCaseXpath("h2",      "id", name, "//")), "h2[id~='"      + name + "']"));
         out.add(attempt(By.xpath(multiCaseXpath("h3",      "id", name, "//")), "h3[id~='"      + name + "']"));
 
-        out.add(attempt(By.cssSelector("[aria-label='"  + name  + "']"), "aria-label='" + name  + "' exact"));
-        out.add(attempt(By.cssSelector("[aria-label='"  + lower + "']"), "aria-label='" + lower + "' exact"));
-        out.add(attempt(By.cssSelector("[aria-label*='" + lower + "']"), "aria-label*='" + lower + "'"));
-        out.add(attempt(By.cssSelector("[title*='"      + lower + "']"), "title*='" + lower + "'"));
-        out.add(attempt(By.cssSelector("[role='" + lower + "']"), "role='" + lower + "'"));
+        out.add(attempt(By.cssSelector("[aria-label='" + cssAttrValue(name) + "']"), "aria-label='" + name  + "' exact"));
+        out.add(attempt(By.cssSelector("[aria-label='" + cssAttrValue(lower) + "']"), "aria-label='" + lower + "' exact"));
+        out.add(attempt(By.cssSelector("[aria-label*='" + cssAttrValue(lower) + "']"), "aria-label*='" + lower + "'"));
+        out.add(attempt(By.cssSelector("[title*='" + cssAttrValue(lower) + "']"), "title*='" + lower + "'"));
+        out.add(attempt(By.cssSelector("[role='" + cssAttrValue(lower) + "']"), "role='" + lower + "'"));
 
         if (!SemanticNameExtractor.isStateOrUtilityModifier(lower)) {
-            out.add(attempt(By.cssSelector("[class*='" + lower + "']"),                              "class*='" + lower + "'"));
+            out.add(attempt(By.cssSelector("[class*='" + cssAttrValue(lower) + "']"),                              "class*='" + lower + "'"));
             out.add(attempt(By.xpath(multiCaseXpath("div",  "class", name, "//")), "div[class~='"  + name + "']"));
             out.add(attempt(By.xpath(multiCaseXpath("span", "class", name, "//")), "span[class~='" + name + "']"));
             out.add(attempt(By.xpath(multiCaseXpath("p",    "class", name, "//")), "p[class~='"    + name + "']"));
@@ -1082,10 +1112,10 @@ public class SemanticLocatorResolver {
      */
     private static String multiCaseXpath(String tag, String attr, String name, String scopePrefix) {
         if (name == null || name.isEmpty()) return "//" + tag + "[@" + attr + "]";
-        String lower = name.toLowerCase();
-        String upper = name.toUpperCase();
+        String lower = name.toLowerCase(java.util.Locale.ROOT);
+        String upper = name.toUpperCase(java.util.Locale.ROOT);
         String capitalized = Character.toUpperCase(name.charAt(0))
-                + (name.length() > 1 ? name.substring(1).toLowerCase() : "");
+                + (name.length() > 1 ? name.substring(1).toLowerCase(java.util.Locale.ROOT) : "");
         String base = scopePrefix.endsWith("/") ? scopePrefix + tag : scopePrefix + "/" + tag;
         return base + "[contains(@" + attr + "," + xpathLiteral(name)        + ")"
                 +     " or contains(@" + attr + "," + xpathLiteral(lower)      + ")"
@@ -1098,7 +1128,7 @@ public class SemanticLocatorResolver {
      * scopePrefix: "//" for global, "//form/" for parent-scoped (T2-F).
      */
     private static String textContains(String tag, String name, String scopePrefix) {
-        String lower = name.toLowerCase();
+        String lower = name.toLowerCase(java.util.Locale.ROOT);
         String base = scopePrefix.endsWith("/") ? scopePrefix + tag : scopePrefix + "/" + tag;
         return base + "[contains(normalize-space(text())," + xpathLiteral(name)  + ")"
                 +     " or contains(normalize-space(text())," + xpathLiteral(lower) + ")]";
@@ -1108,11 +1138,11 @@ public class SemanticLocatorResolver {
      * Reconstructs a By locator from a locator value string produced by By.toString().
      * "By.id: loginBtn" → By.id("loginBtn"). Returns null if the format is not recognised.
      */
+    private static final java.util.regex.Pattern BY_TO_STRING = java.util.regex.Pattern.compile("By\\.([a-zA-Z]+):\\s*(.*)");
+
     private static By rebuildLocator(String locatorValue) {
         if (locatorValue == null || locatorValue.isBlank()) return null;
-        java.util.regex.Matcher m = java.util.regex.Pattern
-                .compile("By\\.([a-zA-Z]+):\\s*(.*)")
-                .matcher(locatorValue.trim());
+        java.util.regex.Matcher m = BY_TO_STRING.matcher(locatorValue.trim());
         if (!m.find()) return null;
         String method = m.group(1);
         String value  = m.group(2).trim();
@@ -1157,7 +1187,7 @@ public class SemanticLocatorResolver {
      * Generates XPath for input[type=X][attr contains name].
      */
     private static String inputTypeWithAttr(String type, String attr, String name) {
-        String lower = name.toLowerCase();
+        String lower = name.toLowerCase(java.util.Locale.ROOT);
         return "//input[@type='" + type + "' and (contains(@" + attr + "," + xpathLiteral(name) + ")"
                 + " or contains(@" + attr + "," + xpathLiteral(lower) + "))]";
     }
@@ -1166,7 +1196,7 @@ public class SemanticLocatorResolver {
      * Generates XPath for role-based elements with matching text content.
      */
     private static String roleWithText(String role, String name) {
-        String lower = name.toLowerCase();
+        String lower = name.toLowerCase(java.util.Locale.ROOT);
         return "//*[@role='" + role + "' and (contains(normalize-space(text())," + xpathLiteral(name) + ")"
                 + " or contains(normalize-space(text())," + xpathLiteral(lower) + "))]";
     }
@@ -1303,8 +1333,9 @@ public class SemanticLocatorResolver {
             }
         }
 
-        if (!nonCssGold.isEmpty())   collectHits(driver, nonCssGold,   goldW,   best);
-        if (!nonCssSilver.isEmpty()) collectHits(driver, nonCssSilver, silverW, best);
+        // XPath attempts go through one batch script (as the bronze/iron tiers already do); others stay per-locator
+        if (!nonCssGold.isEmpty())   collectHitsBatchedXPath(driver, nonCssGold,   goldW,   best);
+        if (!nonCssSilver.isEmpty()) collectHitsBatchedXPath(driver, nonCssSilver, silverW, best);
     }
 
     private static LocatorAttempt attempt(By locator, String description) {

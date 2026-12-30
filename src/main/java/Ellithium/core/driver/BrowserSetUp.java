@@ -224,6 +224,7 @@ public class BrowserSetUp {
                 CapabilityType.UNHANDLED_PROMPT_BEHAVIOUR,
                 UnexpectedAlertBehaviour.IGNORE
         );
+        options.setCapability("webSocketUrl", true);
 
         Reporter.log("Firefox Options Configured", LogLevel.INFO_GREEN);
         addCapabilitiesToParam(options);

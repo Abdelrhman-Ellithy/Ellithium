@@ -114,6 +114,8 @@ public class PomClassGenerator {
             }
 
             CompilationUnit cu = StaticJavaParser.parse(javaFile);
+            // the user's own formatting, comments and line endings are kept: only the added members are printed fresh
+            com.github.javaparser.printer.lexicalpreservation.LexicalPreservingPrinter.setup(cu);
             Optional<ClassOrInterfaceDeclaration> classOpt = cu.findFirst(ClassOrInterfaceDeclaration.class);
 
             if (classOpt.isEmpty()) {
@@ -136,7 +138,8 @@ public class PomClassGenerator {
                 clazz.addMember(method);
             }
 
-            Files.writeString(Paths.get(filePath), cu.toString());
+            Ellithium.core.ai.internal.AtomicFiles.writeString(Paths.get(filePath),
+                    com.github.javaparser.printer.lexicalpreservation.LexicalPreservingPrinter.print(cu));
             Reporter.log("Injected into POM class: " + filePath, LogLevel.INFO_GREEN);
             return true;
         } catch (Exception e) {

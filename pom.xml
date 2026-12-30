@@ -5,7 +5,7 @@
     <modelVersion>4.0.0</modelVersion>
     <groupId>io.github.abdelrhman-ellithy</groupId>
     <artifactId>ellithium</artifactId>
-    <version>3.3.0</version>
+    <version>3.4.0</version>
     <packaging>jar</packaging>
     <description>
         Ellithium is a Unified powerful, flexible, and scalable test automation framework for
@@ -79,7 +79,7 @@
         </profile>
     </profiles>
     <properties>
-        <EllithiumVersion>3.3.0</EllithiumVersion>
+        <EllithiumVersion>3.4.0</EllithiumVersion>
         <!-- Test parallelism, overridable from the CLI (e.g. -Dsurefire.parallel=classes
              -Dsurefire.threadCount=10). Defaults run single-threaded so unit runs are unaffected. -->
         <surefire.parallel>classes</surefire.parallel>
@@ -107,7 +107,7 @@
         <mavenSurefirePluginVersion>3.7.0</mavenSurefirePluginVersion>
         <mavenResourcesfirePluginVersion>3.3.1</mavenResourcesfirePluginVersion>
         <mavenDeployPluginVersion>3.2.0</mavenDeployPluginVersion>
-        <mavenPublishPluginVersion>3.3.0</mavenPublishPluginVersion>
+        <mavenPublishPluginVersion>3.4.0</mavenPublishPluginVersion>
         <AllureJVMVersion>3.2.0</AllureJVMVersion>
         <HikariCPVersion>7.1.0</HikariCPVersion>
         <mysqlVersion>26.10.0</mysqlVersion>
@@ -125,10 +125,10 @@
         <publishJavaDocs>mvn resources:resources javadoc:javadoc scm-publish:publish-scm</publishJavaDocs>
         <deployToMavenCentral>
             check version config, readme,
-            gpg -ab target/ellithium-3.3.0.jar
-            gpg -ab target/ellithium-3.3.0-javadoc.jar
-            gpg -ab target/ellithium-3.3.0-sources.jar
-            gpg -ab target/ellithium-3.3.0.pom
+            gpg -ab target/ellithium-3.4.0.jar
+            gpg -ab target/ellithium-3.4.0-javadoc.jar
+            gpg -ab target/ellithium-3.4.0-sources.jar
+            gpg -ab target/ellithium-3.4.0.pom
             gpg --keyserver keyserver.ubuntu.com --send-keys
             mvn deploy -P central,!github -DskipTests -X</deployToMavenCentral>
     </properties>
@@ -346,7 +346,9 @@
         </dependency>
         <dependency>
             <groupId>io.qameta.allure</groupId>
-            <artifactId>allure-cucumber7-jvm</artifactId>
+            <!-- the Cucumber 8 plugin: allure-cucumber7-jvm calls Location.getLine():Long, removed in Cucumber messages 34.x
+                 (NoSuchMethodError on every scenario start); this one is built against getLine():Integer -->
+            <artifactId>allure-cucumber8-jvm</artifactId>
             <version>${AllureJVMVersion}</version>
             <exclusions>
                 <exclusion>
@@ -719,6 +721,15 @@
                     <include>native/*.dll</include>
                     <include>native/*.so</include>
                     <include>native/*.dylib</include>
+                </includes>
+            </resource>
+            <resource>
+                <!-- Learned fusion rankers (pure-Java JSON: Monotone LightGBM trees / Monotone Logistic weights) + calibrated abstention gates.
+                     Used only under -Dai.fusion.mode=lgbm|logistic; each artifact carries the feature hash it was trained for and is refused on mismatch. -->
+                <directory>src/main/resources</directory>
+                <filtering>false</filtering>
+                <includes>
+                    <include>Ellithium-fusion/*.json</include>
                 </includes>
             </resource>
             <resource>

@@ -212,4 +212,50 @@ public class MultiElementHealTest {
         when(a.getTagName()).thenThrow(new WebDriverException("stale"));
         assertNull(actions.deriveSetSelector(a, By.cssSelector(".price")));
     }
+
+    // ──────────────────────── Zero-config attribute sets (AttrBag) ────────────────────────
+
+    private WebElement attrAnchor(String tag, java.util.Map<String, String> attrs) {
+        WebElement a = mock(WebElement.class);
+        when(a.getTagName()).thenReturn(tag);
+        when(a.getDomAttribute("class")).thenReturn(null);
+        return a;
+    }
+
+    @Test
+    public void repeatingAttributeWithDifferingValues_healsToKeyPresenceSelector() {
+        WebDriver jsDriver = mock(WebDriver.class, withSettings().extraInterfaces(org.openqa.selenium.JavascriptExecutor.class));
+        ElementActions<WebDriver> a2 = new ElementActions<>(jsDriver);
+        WebElement anchor = attrAnchor("span", null);
+        java.util.Map<String, String> live = new java.util.LinkedHashMap<>();
+        live.put("data-price-id", "p-17");
+        live.put("data-region", "emea");
+        when(((org.openqa.selenium.JavascriptExecutor) jsDriver).executeScript(anyString(), eq(anchor))).thenReturn(live);
+        List<WebElement> items = elementsOfTag("span", 24);
+        List<WebElement> onlyOne = elementsOfTag("span", 1);
+        List<WebElement> emea = elementsOfTag("span", 3);
+        when(jsDriver.findElements(By.cssSelector("span[data-price-id]"))).thenReturn(items);
+        when(jsDriver.findElements(By.cssSelector("span[data-price-id='p-17']"))).thenReturn(onlyOne);
+        when(jsDriver.findElements(By.cssSelector("span[data-region]"))).thenReturn(items);
+        when(jsDriver.findElements(By.cssSelector("span[data-region='emea']"))).thenReturn(emea);
+        By set = a2.deriveSetSelector(anchor, By.cssSelector(".price"));
+        assertEquals(set, By.cssSelector("span[data-price-id]"),
+                "the per-item attribute whose key relates to the intent wins; its differing values mean key presence is the set");
+    }
+
+    @Test
+    public void repeatingAttributeWithSharedValue_prefersTheEqualitySelectorNearestToTheRememberedSize() {
+        WebDriver jsDriver = mock(WebDriver.class, withSettings().extraInterfaces(org.openqa.selenium.JavascriptExecutor.class));
+        ElementActions<WebDriver> a2 = new ElementActions<>(jsDriver);
+        WebElement anchor = attrAnchor("div", null);
+        java.util.Map<String, String> live = new java.util.LinkedHashMap<>();
+        live.put("item-kind", "price");
+        when(((org.openqa.selenium.JavascriptExecutor) jsDriver).executeScript(anyString(), eq(anchor))).thenReturn(live);
+        List<WebElement> all = elementsOfTag("div", 200);
+        List<WebElement> prices = elementsOfTag("div", 12);
+        when(jsDriver.findElements(By.cssSelector("div[item-kind]"))).thenReturn(all);
+        when(jsDriver.findElements(By.cssSelector("div[item-kind='price']"))).thenReturn(prices);
+        By set = a2.deriveSetSelector(anchor, By.cssSelector(".price"));
+        assertEquals(set, By.cssSelector("div[item-kind='price']"));
+    }
 }

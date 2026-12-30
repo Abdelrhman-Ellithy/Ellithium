@@ -31,8 +31,13 @@ public class SelectActions<T extends WebDriver> extends BaseActions<T> {
      */
     public void selectDropdownByText(By locator, String option, int timeout, int pollingEvery) {
         requireLocator(locator);
-        performWithStaleRetry(locator, timeout, pollingEvery, el -> new Select(el).selectByVisibleText(option));
-        Reporter.log("Selecting Dropdown Option By Text: " + option + " From Element: ", LogLevel.INFO_BLUE, locator.toString());
+        java.util.Map<String, Object> outer = CallSiteIntent.push(CallSiteIntent.entry(CallSiteIntent.OPTION_TEXT, option));
+        try {
+            performWithStaleRetry(locator, timeout, pollingEvery, el -> new Select(el).selectByVisibleText(option));
+        } finally {
+            CallSiteIntent.restore(outer);
+        }
+        Reporter.log("Selecting Dropdown Option By Text From Element: ", LogLevel.INFO_BLUE, locator.toString());
     }
 
     /**
@@ -44,8 +49,13 @@ public class SelectActions<T extends WebDriver> extends BaseActions<T> {
      */
     public void selectDropdownByValue(By locator, String value, int timeout, int pollingEvery) {
         requireLocator(locator);
-        performWithStaleRetry(locator, timeout, pollingEvery, el -> new Select(el).selectByValue(value));
-        Reporter.log("Selecting Dropdown Option By Value: " + value + " From Element: ", LogLevel.INFO_BLUE, locator.toString());
+        java.util.Map<String, Object> outer = CallSiteIntent.push(CallSiteIntent.entry(CallSiteIntent.OPTION_VALUE, value));
+        try {
+            performWithStaleRetry(locator, timeout, pollingEvery, el -> new Select(el).selectByValue(value));
+        } finally {
+            CallSiteIntent.restore(outer);
+        }
+        Reporter.log("Selecting Dropdown Option By Value From Element: ", LogLevel.INFO_BLUE, locator.toString());
     }
 
     /**
@@ -83,7 +93,7 @@ public class SelectActions<T extends WebDriver> extends BaseActions<T> {
     public void deselectDropdownByText(By locator, String option, int timeout, int pollingEvery) {
         requireLocator(locator);
         performWithStaleRetry(locator, timeout, pollingEvery, el -> new Select(el).deselectByVisibleText(option));
-        Reporter.log("Deselecting Dropdown Option By Text: " + option + " From Element: ", LogLevel.INFO_BLUE, locator.toString());
+        Reporter.log("Deselecting Dropdown Option By Text From Element: ", LogLevel.INFO_BLUE, locator.toString());
     }
 
     /**
@@ -96,7 +106,7 @@ public class SelectActions<T extends WebDriver> extends BaseActions<T> {
     public void deselectDropdownByValue(By locator, String value, int timeout, int pollingEvery) {
         requireLocator(locator);
         performWithStaleRetry(locator, timeout, pollingEvery, el -> new Select(el).deselectByValue(value));
-        Reporter.log("Deselecting Dropdown Option By Value: " + value + " From Element: ", LogLevel.INFO_BLUE, locator.toString());
+        Reporter.log("Deselecting Dropdown Option By Value From Element: ", LogLevel.INFO_BLUE, locator.toString());
     }
 
     /**
@@ -134,8 +144,14 @@ public class SelectActions<T extends WebDriver> extends BaseActions<T> {
      * @param pollingEvery Polling interval in milliseconds
      */
     public void selectDropdownByTextForMultipleElements(By locator, String option, int timeout, int pollingEvery) {
+        // a dropdown set healed in another frame is used there, then the caller is back in its own frame
+        inActionScopeRun(() -> selectDropdownByTextForMultipleElementsInScope(locator, option, timeout, pollingEvery));
+    }
+
+    private void selectDropdownByTextForMultipleElementsInScope(By locator, String option, int timeout, int pollingEvery) {
+
         requireLocator(locator);
-        Reporter.log("Selecting dropdown option by text for multiple elements: " + option + " for locator: " + locator.toString(), LogLevel.INFO_BLUE);
+        Reporter.log("Selecting dropdown option by text for multiple elements for locator: " + locator.toString(), LogLevel.INFO_BLUE);
         waitForVisibilityAndFindElements(locator, timeout, pollingEvery);
         forEachSelectElementSafely(locator, select -> select.selectByVisibleText(option));
     }

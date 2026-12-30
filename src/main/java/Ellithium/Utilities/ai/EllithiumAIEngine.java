@@ -270,7 +270,7 @@ public class EllithiumAIEngine {
         Reporter.log("EllithiumAIEngine: Starting generation from: " + testCaseFilePath, LogLevel.INFO_YELLOW);
 
         // Select reader based on file extension
-        TestCaseReader reader = testCaseFilePath.toLowerCase().endsWith(".json")
+        TestCaseReader reader = testCaseFilePath.toLowerCase(java.util.Locale.ROOT).endsWith(".json")
                 ? new JsonTestCaseReader()
                 : new TextTestCaseReader();
 
@@ -401,7 +401,7 @@ public class EllithiumAIEngine {
 
     private String captureLiveDom(String url) {
         try {
-            Reporter.log("Live DOM Grounding: Capturing DOM from " + url, LogLevel.INFO_BLUE);
+            Reporter.log("Live DOM Grounding: Capturing DOM from " + Ellithium.core.ai.security.PIIBoundary.redactUrl(url), LogLevel.INFO_BLUE);
 
             WebDriver live = InteractionRecorder.getRecorderDriver();
             if (live != null) {
@@ -421,7 +421,7 @@ public class EllithiumAIEngine {
         } catch (Exception e) {
             WebDriver bad = DOM_DRIVER.getAndSet(null);
             if (bad != null) { try { bad.quit(); } catch (Exception ignored) {} }
-            Reporter.log("Live DOM Grounding failed for " + url + ": " + e.getMessage()
+            Reporter.log("Live DOM Grounding failed for " + Ellithium.core.ai.security.PIIBoundary.redactUrl(url) + ": " + e.getMessage()
                     + " — proceeding without DOM context", LogLevel.WARN);
             return null;
         }
@@ -436,7 +436,7 @@ public class EllithiumAIEngine {
                                     .executeScript("return document.readyState")));
         } catch (Exception ignored) {}
         String scrubbed = DataScrubber.scrub(DOMMinimizer.getOptimalDOMRepresentation(d));
-        Reporter.log("Live DOM Grounding: Captured " + scrubbed.length() + " chars from " + url, LogLevel.INFO_GREEN);
+        Reporter.log("Live DOM Grounding: Captured " + scrubbed.length() + " chars from " + Ellithium.core.ai.security.PIIBoundary.redactUrl(url), LogLevel.INFO_GREEN);
         return scrubbed;
     }
 
@@ -447,9 +447,11 @@ public class EllithiumAIEngine {
      */
     private GeneratedAssets parseAndGenerateAssets(String llmResponse, TestCaseSource testCase) {
         try {
-            String cleaned = llmResponse.trim();
-            if (cleaned.startsWith("```")) {
-                cleaned = cleaned.replaceAll("^```[a-zA-Z]*\\n?", "").replaceAll("\\n?```$", "").trim();
+            // the answer's JSON object, also when the model wraps it in a fence or a sentence
+            String cleaned = Ellithium.core.ai.internal.LlmJson.extract(llmResponse);
+            if (cleaned == null) {
+                Reporter.log("LLM response for test " + testCase.getTestId() + " contains no complete JSON object", LogLevel.ERROR);
+                return null;
             }
             JsonObject json = JsonParser.parseString(cleaned).getAsJsonObject();
 
@@ -521,8 +523,8 @@ public class EllithiumAIEngine {
             String featureFile = null;
             if (generateBDD && json.has("featureFile") && !json.get("featureFile").isJsonNull()) {
                 featureFile = json.get("featureFile").getAsString();
-                String scenarioTitle = json.has("scenarioTitle") ? json.get("scenarioTitle").getAsString() : "";
-                String gherkin = json.has("gherkinScenario") ? json.get("gherkinScenario").getAsString() : "";
+                String scenarioTitle = optionalString(json, "scenarioTitle");
+                String gherkin = optionalString(json, "gherkinScenario");
                 if (featureFile != null && !featureFile.isBlank() && gherkin != null && !gherkin.isBlank()) {
                     if (!isPathWithinBase(featureFile, testOutputBasePath)) {
                         Reporter.log("Feature file path escapes test output base for test "
@@ -643,6 +645,11 @@ public class EllithiumAIEngine {
             try {
                 String response = provider.ask(systemPrompt, userPrompt);
                 if (response != null && !response.isBlank()) return response;
+                // providers report HTTP errors (429 / 5xx included) as no answer: back off before asking again
+                if (attempt < maxRetries) {
+                    try { Thread.sleep((long) Math.pow(2, attempt) * 500); }
+                    catch (InterruptedException ie) { Thread.currentThread().interrupt(); return null; }
+                }
             } catch (Exception e) {
                 String msg = e.getMessage() != null ? e.getMessage() : "";
                 if (msg.contains(" 400 ") || msg.contains(" 401 ") || msg.contains(" 403 ") || msg.contains(" 404 ")) {
@@ -669,15 +676,25 @@ public class EllithiumAIEngine {
     private List<String> jsonArrayToList(JsonObject json, String key) {
         List<String> result = new ArrayList<>();
         if (json.has(key) && json.get(key).isJsonArray()) {
-            json.getAsJsonArray(key).forEach(e -> result.add(e.getAsString()));
+            // a non-string entry (object, array, null) is skipped instead of failing the whole test case
+            json.getAsJsonArray(key).forEach(e -> { if (e != null && e.isJsonPrimitive()) result.add(e.getAsString()); });
         }
         return result;
+    }
+
+    private static String optionalString(JsonObject json, String key) {
+        if (!json.has(key) || !json.get(key).isJsonPrimitive()) return "";
+        return json.get(key).getAsString();
     }
 
     private String readRequiredString(JsonObject json, String key, TestCaseSource testCase) {
         if (!json.has(key) || json.get(key).isJsonNull()) {
             Reporter.log("LLM response missing required field '" + key
                     + "' for test " + testCase.getTestId(), LogLevel.ERROR);
+            return null;
+        }
+        if (!json.get(key).isJsonPrimitive()) {
+            Reporter.log("LLM response field '" + key + "' is not a string for test " + testCase.getTestId(), LogLevel.ERROR);
             return null;
         }
         String value = json.get(key).getAsString();

@@ -28,8 +28,7 @@ public class PropertyFileSynchronizerTest {
                 "",
                 "app.timeout=5000",
                 "app.url=https://example.com?query=1&b=2",
-                "invalid_line_without_equals"
-        );
+                "invalid_line_without_equals");
 
         List<PropertyFileSynchronizer.TemplateEntry> entries = PropertyFileSynchronizer.parseEntries(lines);
         Assert.assertEquals(entries.size(), 3);
@@ -63,9 +62,9 @@ public class PropertyFileSynchronizerTest {
     @Test
     public void testSyncMissingKeys_nullAndNonExistentGuards() {
         // Should not throw NullPointerException or any exception
-        PropertyFileSynchronizer.syncMissingKeys(null, "some/path", "target/path", "3.3.0");
-        PropertyFileSynchronizer.syncMissingKeys(new File("non_existent.jar"), "some/path", null, "3.3.0");
-        PropertyFileSynchronizer.syncMissingKeys(new File("non_existent.jar"), "some/path", "target/path", "3.3.0");
+        PropertyFileSynchronizer.syncMissingKeys(null, "some/path", "target/path", "3.4.0");
+        PropertyFileSynchronizer.syncMissingKeys(new File("non_existent.jar"), "some/path", null, "3.4.0");
+        PropertyFileSynchronizer.syncMissingKeys(new File("non_existent.jar"), "some/path", "target/path", "3.4.0");
     }
 
     @Test
@@ -78,14 +77,15 @@ public class PropertyFileSynchronizerTest {
             // Existing target properties file has key1
             Files.writeString(targetFile, "existing.key=originalValue\n", StandardCharsets.UTF_8);
 
-            // Create a temporary JAR with a bundled template file containing existing.key and new.feature.key
+            // Create a temporary JAR with a bundled template file containing existing.key
+            // and new.feature.key
             try (JarOutputStream jos = new JarOutputStream(new FileOutputStream(jarPath.toFile()))) {
                 JarEntry entry = new JarEntry("properties/template.properties");
                 jos.putNextEntry(entry);
                 String templateContent = """
                         # Existing key
                         existing.key=templateDefault
-                        
+
                         # New feature setting
                         new.feature.key=enabledValue
                         """;
