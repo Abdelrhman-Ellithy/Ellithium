@@ -221,8 +221,10 @@ A copy that is already there is never changed. Delete it to get the one of a new
 
 ## Databases
 
-SQLite comes with Ellithium. For any other database, add its library to your own `pom.xml`. If it is missing, the error
-message shows the exact dependency with a tested version.
+You need this section only if your tests connect to a database. Without one, there is nothing to add.
+
+SQLite comes with Ellithium. If your tests use one of the databases below, add the library of that database to your own
+`pom.xml`. If you forget it, the error message shows the exact dependency with a tested version.
 
 | Database | Library |
 | --- | --- |
@@ -237,6 +239,7 @@ message shows the exact dependency with a tested version.
 
 ## Help
 
+- [Upgrade notes](UPGRADING.md)
 - [User guide](https://abdelrhman-ellithy.github.io/ellithium.github.io/)
 - [Video course](https://www.udemy.com/course/master-ellithium-unified-test-automation-framework/?couponCode=DISCOUNT)
 - [Report a problem or ask for a feature](https://github.com/Abdelrhman-Ellithy/Ellithium/issues)
