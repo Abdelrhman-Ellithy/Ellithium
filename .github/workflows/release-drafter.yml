@@ -23,11 +23,6 @@ jobs:
       
       - name: Release Drafter
         id: release_drafter
-        uses: release-drafter/release-drafter@v7.11.0
+        uses: release-drafter/release-drafter@v8.1.0
         with:
-          name: Release ${{ steps.release_drafter.outputs.version }}
-          tag: ${{ steps.release_drafter.outputs.tag }}
-          body: ${{ steps.release_drafter.outputs.body }}
-          draft: true
-          prerelease: false
           token: ${{ secrets.GITHUB_TOKEN }}
