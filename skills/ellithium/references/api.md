@@ -95,7 +95,7 @@ Package `Ellithium.core.DB`. Only SQLite is built in, see [setup.md](setup.md#da
 - `SQLDBType`: MY_SQL, SQL_SERVER, POSTGRES_SQL, ORACLE_SID, ORACLE_SERVICE_NAME, IBM_DB2, SQLITE
 - `executeQuery(String)` returns a `CachedRowSet` and declares `SQLException`.
 - `executeUpdate(String)` runs any other statement. It returns `true` if rows changed, so `CREATE TABLE` returns `false`. A failed statement throws an exception.
-- `getRowCount(String table)` returns an `int`. It also returns 0 when the table does not exist, so do not use it alone to prove that a table is empty.
+- `getRowCount(String table)` returns an `int`. It throws `SQLRuntimeException` when the table does not exist, and so does `executeQuery`.
 - `executeBatchInsert(String sql, List<List<Object>> rows)` returns the number of rows. Also `getColumnNames(String table)` and `closeConnection()`.
 - `executeInTransaction(connection -> …)` commits at the end and rolls back on an error. Use a `PreparedStatement` in it for values that come from outside.
 
@@ -114,7 +114,7 @@ Package `Ellithium.core.DB`. Only SQLite is built in, see [setup.md](setup.md#da
 - Dates and numbers: `getRandomFutureDate(maxDays)`, `getRandomPastDate(maxDays)`, `getRandomInt(min, max)`
 - `setSeed(number)` repeats the same values, which helps to reproduce a failure
 
-`Ellithium.Utilities.helpers`: `JsonHelper.getJsonData(path)`, `CSVHelper`, `ExcelHelper.getExcelData(path, sheet)`, `PropertyHelper.getDataFromProperties(path, key)`, `PDFHelper`.
+`Ellithium.Utilities.helpers`: `JsonHelper.getJsonData(path)`, `CSVHelper`, `ExcelHelper.getExcelData(path, sheet)`, `PropertyHelper.getDataFromProperties(path, key)`, `PDFHelper`. They throw `FileHelperException` when the file or the Excel sheet is missing; only `PropertyHelper` returns `null`.
 
 ## API environments
 
