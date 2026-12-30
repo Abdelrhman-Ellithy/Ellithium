@@ -1,6 +1,6 @@
 package Ellithium.Utilities.helpers;
 
-import org.apache.commons.lang3.SystemUtils;
+import Ellithium.config.Internal.OperatingSystem;
 import org.testng.Assert;
 import org.testng.annotations.Test;
 
@@ -33,7 +33,7 @@ public class CommandExecutorTests {
     @Test
     public void testExecuteCommandWithOutput_echo() {
         String output;
-        if (SystemUtils.IS_OS_WINDOWS) {
+        if (OperatingSystem.IS_WINDOWS) {
             output = CommandExecutor.executeCommandWithOutput("cmd /c echo EllithiumAutomation");
         } else {
             output = CommandExecutor.executeCommandWithOutput("echo EllithiumAutomation");
@@ -45,7 +45,7 @@ public class CommandExecutorTests {
     @Test
     public void testExecuteCommandList() {
         List<String> cmd;
-        if (SystemUtils.IS_OS_WINDOWS) {
+        if (OperatingSystem.IS_WINDOWS) {
             cmd = List.of("cmd.exe", "/c", "echo", "ParallelTest");
         } else {
             cmd = List.of("echo", "ParallelTest");
@@ -57,7 +57,7 @@ public class CommandExecutorTests {
     @Test
     public void testExecuteCommandList_withTimeout_succeeds() {
         List<String> cmd;
-        if (SystemUtils.IS_OS_WINDOWS) {
+        if (OperatingSystem.IS_WINDOWS) {
             cmd = List.of("cmd.exe", "/c", "echo", "FastEcho");
         } else {
             cmd = List.of("echo", "FastEcho");

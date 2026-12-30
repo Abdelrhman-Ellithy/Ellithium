@@ -6,7 +6,7 @@ import Ellithium.Utilities.helpers.PropertyHelper;
 import Ellithium.config.management.ConfigContext;
 import Ellithium.core.execution.Internal.Loader.StartUpLoader;
 import Ellithium.core.logging.Logger;
-import org.apache.commons.lang3.SystemUtils;
+import Ellithium.config.Internal.OperatingSystem;
 import java.net.InetAddress;
 import java.io.File;
 import java.io.IOException;
@@ -45,13 +45,13 @@ public class AllureHelper {
                 return;
             }
             File allureExecutable;
-            if (SystemUtils.IS_OS_WINDOWS) {
+            if (OperatingSystem.IS_WINDOWS) {
                 File bat = new File(allureBinaryPath, "allure.bat");
                 allureExecutable = bat.exists() ? bat : new File(allureBinaryPath, "allure");
             } else {
                 allureExecutable = new File(allureBinaryPath, "allure");
             }
-            if (!SystemUtils.IS_OS_WINDOWS) {
+            if (!OperatingSystem.IS_WINDOWS) {
                 if (!allureExecutable.exists()) {
                     Logger.error("Allure executable not found: " + allureExecutable.getAbsolutePath());
                     return;

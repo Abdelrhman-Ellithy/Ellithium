@@ -1,6 +1,6 @@
 package Ellithium.core.execution.progressbar;
 
-import org.apache.commons.lang3.SystemUtils;
+import Ellithium.config.Internal.OperatingSystem;
 
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
@@ -67,7 +67,7 @@ public final class TerminalCapabilities {
     private static int detectOsConsoleWidth() {
         Process p = null;
         try {
-            ProcessBuilder pb = SystemUtils.IS_OS_WINDOWS
+            ProcessBuilder pb = OperatingSystem.IS_WINDOWS
                     ? new ProcessBuilder("cmd.exe", "/c", "mode con")
                     : new ProcessBuilder("sh", "-c", "tput cols 2>/dev/null || echo 100");
             pb.redirectErrorStream(true);
@@ -79,14 +79,14 @@ public final class TerminalCapabilities {
                 String line;
                 while ((line = reader.readLine()) != null) {
                     int cols = -1;
-                    if (SystemUtils.IS_OS_WINDOWS) {
+                    if (OperatingSystem.IS_WINDOWS) {
                         Matcher matcher = WINDOWS_COLUMNS_PATTERN.matcher(line);
                         if (matcher.find()) cols = Integer.parseInt(matcher.group(1));
                     } else if (!line.isBlank()) {
                         cols = Integer.parseInt(line.trim());
                     }
                     if (cols >= 40 && cols <= 500) return cols;
-                    if (!SystemUtils.IS_OS_WINDOWS) break;   // tput prints one line
+                    if (!OperatingSystem.IS_WINDOWS) break;   // tput prints one line
                 }
             }
         } catch (InterruptedException e) {
