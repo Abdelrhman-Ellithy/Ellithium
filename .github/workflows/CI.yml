@@ -25,9 +25,39 @@ jobs:
         with:
           artifact-name: ubuntu-utilities-test-results
 
+  # Real servers that live only for this job. "required" makes a missing one a failure instead of a skipped test.
   Ubuntu-DataBase-Tests:
     runs-on: ubuntu-latest
+    services:
+      redis:
+        image: redis:8-alpine
+        ports: ["6379:6379"]
+        options: --health-cmd "redis-cli ping" --health-interval 2s --health-retries 30
+      postgres:
+        image: postgres:16-alpine
+        env: { POSTGRES_USER: ellithium, POSTGRES_PASSWORD: Local-test-1, POSTGRES_DB: ellithium_test }
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U ellithium -d ellithium_test" --health-interval 2s --health-retries 30
+      mysql:
+        image: mysql:8.4
+        env: { MYSQL_ROOT_PASSWORD: Local-test-1, MYSQL_USER: ellithium, MYSQL_PASSWORD: Local-test-1, MYSQL_DATABASE: ellithium_test }
+        ports: ["3306:3306"]
+        options: --health-cmd "mysqladmin ping -h 127.0.0.1 -uellithium -pLocal-test-1" --health-interval 3s --health-retries 40
+      mongo:
+        image: mongo:8
+        ports: ["27017:27017"]
+        options: --health-cmd "mongosh --quiet --eval 'db.runCommand({ping:1}).ok'" --health-interval 3s --health-retries 30
+      couchbase:
+        image: couchbase:community
+        ports: ["8091-8096:8091-8096", "11210:11210"]
     env:
+      ELLITHIUM_TEST_DATABASES: required
+      ELLITHIUM_TEST_REDIS: localhost:6379
+      ELLITHIUM_TEST_POSTGRES: localhost:5432
+      ELLITHIUM_TEST_MYSQL: localhost:3306
+      ELLITHIUM_TEST_MONGO: localhost:27017
+      ELLITHIUM_TEST_COUCHBASE: localhost:11210
+      ELLITHIUM_TEST_SQLSERVER: none
       EMAIL_USERNAME: ${{ secrets.EMAIL_USERNAME }}
       EMAIL_PASSWORD: ${{ secrets.EMAIL_PASSWORD }}
       EMAIL_TO_NOTIFY: ${{ secrets.EMAIL_TO_NOTIFY }}
@@ -37,8 +67,10 @@ jobs:
         with:
           java-version: 25
       - uses: ./.github/actions/cleanup
+      - name: Prepare Couchbase
+        run: bash .github/scripts/couchbase-init.sh ellithium Local-test-1 ellithium_test
       - name: Run Database Tests
-        run: mvn test -Dtest="DB.**.*"
+        run: mvn test -Dtest="DB.**.*" -Dmaven.test.failure.ignore=false
       - uses: ./.github/actions/test-results
         with:
           artifact-name: ubuntu-database-test-results
