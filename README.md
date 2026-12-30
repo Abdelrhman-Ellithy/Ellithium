@@ -239,7 +239,6 @@ SQLite comes with Ellithium. If your tests use one of the databases below, add t
 
 ## Help
 
-- [Upgrade notes](UPGRADING.md)
 - [User guide](https://abdelrhman-ellithy.github.io/ellithium.github.io/)
 - [Video course](https://www.udemy.com/course/master-ellithium-unified-test-automation-framework/?couponCode=DISCOUNT)
 - [Report a problem or ask for a feature](https://github.com/Abdelrhman-Ellithy/Ellithium/issues)
