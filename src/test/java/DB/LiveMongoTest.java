@@ -44,7 +44,7 @@ public class LiveMongoTest {
     @Test
     public void runsCommands() {
         assertEquals(((Document) mongo.executeQuery("{\"ping\": 1}")).get("ok"), 1.0);
-        assertNull(mongo.executeQuery("{\"noSuchCommand\": 1}"));
+        org.testng.Assert.assertThrows(Ellithium.core.DB.NoSQLRuntimeException.class, () -> mongo.executeQuery("{\"noSuchCommand\": 1}"));
     }
 
     @Test

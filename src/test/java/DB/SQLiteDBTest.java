@@ -92,8 +92,8 @@ public class SQLiteDBTest {
         }
 
         try {
-            CachedRowSet result = provider.executeQuery("SELECT * FROM nonexistent_table");
-            softAssert.assertTrue(!result.next(), "Should return empty result for nonexistent table");
+            provider.executeQuery("SELECT * FROM nonexistent_table");
+            softAssert.fail("Should throw exception for a missing table");
         } catch (SQLException | SQLRuntimeException e) {
             String errorMsg = e.getMessage().toLowerCase();
             softAssert.assertTrue(
@@ -286,11 +286,15 @@ public class SQLiteDBTest {
         // Test invalid SQL
         try {
             provider.executeQuery("SELECT * FROM nonexistent_table");
-            CachedRowSet result = provider.executeQuery("SELECT * FROM test_table");
-            softAssert.assertTrue(result.next(), "Should recover and execute valid query");
-        } catch (SQLException e) {
+            softAssert.fail("Should throw exception for a missing table");
+        } catch (SQLException | SQLRuntimeException e) {
             softAssert.assertTrue(e.getMessage().contains("no such table"),
                     "Should provide meaningful error message");
+        }
+        try {
+            softAssert.assertTrue(provider.executeQuery("SELECT * FROM test_table").next(), "Should recover and execute valid query");
+        } catch (SQLException e) {
+            softAssert.fail("Should recover: " + e.getMessage());
         }
 
         // Test connection recovery

@@ -91,10 +91,20 @@ public class SQLDatabaseProviderTest {
     }
 
     @Test(priority = 5)
-    public void testExecuteQueryOnNonExistentTableReturnsEmptyRowSet() throws SQLException {
-        CachedRowSet rs = dbProvider.executeQuery("SELECT * FROM non_existent_table_xyz;");
-        Assert.assertNotNull(rs);
-        Assert.assertFalse(rs.next());
+    public void aMissingTableIsAnErrorAndNotAnEmptyResult() {
+        for (Assert.ThrowingRunnable read : List.<Assert.ThrowingRunnable>of(
+                () -> dbProvider.executeQuery("SELECT * FROM non_existent_table_xyz;"),
+                () -> dbProvider.getRowCount("non_existent_table_xyz"))) {
+            SQLRuntimeException error = Assert.expectThrows(SQLRuntimeException.class, read);
+            Assert.assertTrue(error.getMessage().contains("non_existent_table_xyz"), error.getMessage());
+        }
+    }
+
+    @Test(priority = 5)
+    public void aTableThatCannotBeCreatedIsAnError() {
+        Assert.assertThrows(SQLRuntimeException.class, () -> dbProvider.createTable("CREATE TABEL wrong (id INTEGER)"));
+        Assert.assertThrows(SQLRuntimeException.class, () -> dbProvider.createTable("CREATE TABLE wrong (id INTEGER"));
+        Assert.assertTrue(dbProvider.getColumnNames("wrong").isEmpty(), "nothing was created");
     }
 
     @Test(priority = 6)
