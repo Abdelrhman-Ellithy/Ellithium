@@ -5,8 +5,10 @@ their own Maven project — setup, the public API surface, configuration, and th
 bundled CLI tools. This is about _using_ the framework, not developing it.
 
 Full docs: **https://abdelrhman-ellithy.github.io/ellithium.github.io/**
-Quick-start & feature tour: [README.md](README.md). Use this file for the parts
-an agent needs inline (commands, method names, config keys) without a browsing tool.
+Quick-start & feature tour: [README.md](README.md). The full guide for agents is the
+skill in [skills/ellithium](skills/ellithium/SKILL.md): rules, API list, settings and examples.
+It ships inside the JAR, and the first `mvn clean test` adds it to the user's project in
+`.claude/skills/ellithium` and `.agents/skills/ellithium`. Use this file for a quick look.
 
 ## What Ellithium is
 
@@ -84,8 +86,7 @@ coordinate: `io.github.abdelrhman-ellithy:ellithium`. Requires JDK 25 and Maven
 </build>
 ```
 
-Full copy-pasteable block (with exact versions) is in [README.md](README.md) §"Update
-the pom.xml". Then: `mvn clean test`.
+Full copy-pasteable block (with exact versions) is in [README.md](README.md#quick-start). Then: `mvn clean test`.
 
 ## Commands
 
@@ -127,7 +128,7 @@ public class BaseTests {
 ```
 
 Full worked examples (step definitions, Page Objects, data providers) are in
-README.md §"Getting Started".
+[skills/ellithium/references/examples.md](skills/ellithium/references/examples.md).
 
 ## Getting a driver — `DriverFactory` / `*DriverConfig`
 
@@ -137,7 +138,7 @@ config type. Config classes (all fluent, all in `Ellithium.core.driver`):
 | Config class              | Use for                                | Example                                                                                                                                                                                                                                                                                                                         |
 | ------------------------- | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `LocalDriverConfig`       | Local browser                          | `new LocalDriverConfig(LocalDriverType.Chrome, HeadlessMode.False, PrivateMode.False, PageLoadStrategyMode.Normal, WebSecurityMode.SecureMode, SandboxMode.Sandbox)` — or just `new LocalDriverConfig(LocalDriverType.Chrome)` for defaults                                                                                     |
-| `RemoteDriverConfig`      | Selenium Grid                          | `new RemoteDriverConfig(RemoteDriverType.Remote_Chrome, new URL("http://localhost:4444"), HeadlessMode.False, ...)`                                                                                                                                                                                                             |
+| `RemoteDriverConfig`      | Selenium Grid                          | `new RemoteDriverConfig(RemoteDriverType.REMOTE_Chrome, new URL("http://localhost:4444"), capabilities)`                                                                                                                                                                                                             |
 | `MobileDriverConfig`      | Appium (Android/iOS)                   | `DriverFactory.getNewMobileDriver(MobileDriverType.Android, new URL("http://127.0.0.1:4723"), capabilities)`; fluent setters like `.setDeviceName()`, `.setPlatformVersion()`, `.setApp()`, `.setAppPackage()/.setAppActivity()` (Android), `.setBundleId()` (iOS), `.addCapability(key, value)` escape hatch for anything else |
 | `CloudMobileDriverConfig` | BrowserStack / Sauce Labs / LambdaTest | extends `MobileDriverConfig`; `.setCloudProvider(CloudProviderType.BROWSERSTACK)`, `.setUsername()`, `.setAccessKey()`, `.setProjectName()`, `.setBuildName()`                                                                                                                                                                  |
 
@@ -164,7 +165,7 @@ overloads, and auto-heals broken locators per your `ai-config.properties`. No
 | `.navigation()`    | `NavigationActions`           | `navigateToUrl(String)`, `refreshPage()`, `navigateBack()/navigateForward()`                                                                                                                                                                        |
 | `.JSActions()`     | `JavaScriptActions`           | `javascriptClick(By)`, `scrollToElement(By)`, `setElementValueUsingJS(By, String)`                                                                                                                                                                  |
 | `.mobileActions()` | `MobileActions` (Appium only) | `tap(By)`, `longPress(By)`, `swipe(By, direction, percent)`, `scroll(By, direction)`, `pinch(By, zoomIn, percent)`, `setSetting(key, value)`, `getSettings()`                                                                                       |
-| `.network()`       | `NetworkActions`              | `mockResponse(urlPattern, status, body, type)`, `mockJsonResponse(...)`, `authenticate(username, password)`, `intercept(filter)`                                                                                                                    |
+| `.network()`       | `NetworkActions`              | `mockResponse(urlPattern, status, contentType, body)`, `mockJsonResponse(...)`, `authenticate(username, password)`, `intercept(filter)`                                                                                                                    |
 | `.sleep()`         | `Sleep`                       | static-style `sleepMillis/Seconds/Minutes` — last resort only, prefer `.waits()`                                                                                                                                                                    |
 
 ### Automatic & Transparent Shadow DOM Resolution
@@ -184,8 +185,9 @@ Ellithium automatically pierces and handles open Shadow DOM elements across `.el
 
 ## Database & API testing
 
-- SQL: `new SQLDatabaseProvider(SQLDBType.MY_SQL | SQL_SERVER | POSTGRES_SQL | ORACLE | IBM_DB2, user, pass, host, port, dbName)`, or `SQLDBType.SQLITE` with just a file path.
+- SQL: `new SQLDatabaseProvider(SQLDBType.MY_SQL | SQL_SERVER | POSTGRES_SQL | ORACLE_SID | ORACLE_SERVICE_NAME | IBM_DB2, user, pass, host, port, dbName)`, or `SQLDBType.SQLITE` with just a file path.
 - NoSQL: `MongoDatabaseProvider(connectionString, dbName)`, `RedisDatabaseProvider(connectionString)`, `CouchbaseDatabaseProvider(connectionString, user, pass, bucket)`.
+- Only SQLite is built in. For any other database, add its library to the project; [setup.md](skills/ellithium/references/setup.md#database-libraries) lists them, and the error message names the one that is missing.
 - API: standard **Rest Assured** — Ellithium doesn't wrap it, just bundles it as a dependency + reports it in Allure.
 
 ## AI self-healing — configuring it in your project
@@ -195,13 +197,13 @@ with every key commented inline. The ones you'll actually touch:
 
 | Key                                                  | Default    | Meaning                                                                                                                          |
 | ---------------------------------------------------- | ---------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| `ai.healing.strategy`                                | `DISABLED` | `DISABLED` \| `HEAL_AND_CONTINUE` \| `HEAL_AND_NOTIFY` \| `SUGGEST_ONLY`                                                         |
-| `ai.tier3.enabled`                                   | `true`     | Turn the LLM tier on/off (Tiers 1–2 are always-on, offline, free)                                                                |
-| `ai.llm.provider` / `ai.llm.apiKey` / `ai.llm.model` | —          | LLM provider config for Tier 3 (`openai`, `anthropic`, `gemini`, `deepseek`, `groq`, `qwen`, local/Ollama, or a custom endpoint) |
+| `ai.healing.strategy` | `HEAL_AND_NOTIFY` | `DISABLED` \| `HEAL_AND_CONTINUE` \| `HEAL_AND_NOTIFY` \| `SUGGEST_ONLY` |
+| `ai.tier3.enabled` | `false` | Turn the LLM tier on/off (Tiers 1–2 are on by default, offline and free) |
+| `ai.llm.provider` / `ai.llm.apiKey` / `ai.llm.model` | `Gemini` / `${LLM_API_KEY}` / `gemini-3.1-flash-lite` | LLM provider config for Tier 3 (`openai`, `anthropic`, `gemini`, `deepseek`, `groq`, `qwen`, `local`, or a custom class in `ai.llm.providerClass`). Keep the key in the environment variable |
 | `ai.onnx.similarityThreshold`                        | `0.70`     | Minimum score for the local model tier to accept a heal                                                                          |
 | `ai.healing.storeThreshold`                          | `0.75`     | Minimum score for a heal to be **persisted** (below this, it's used once but not remembered/patched into source)                 |
-| `ai.execution.mode`                                  | `LOCAL`    | `LOCAL` patches healed locators directly into your source files; `CI` never touches source, just reports                         |
-| `ai.vision.allowWeb` / `ai.vision.allowMobile`       | `false`    | Send screenshots to the LLM for visual healing — disable for any app handling personal data                                      |
+| `ai.execution.mode` | `CI` | `CI` never touches source, just reports; `LOCAL` patches healed locators directly into your source files; `PROPOSAL_ONLY` writes a patch file to review |
+| `ai.vision.allowWeb` / `ai.vision.allowMobile` | `false` | Send screenshots to the LLM for visual healing — keep off for any app handling personal data |
 
 When a locator breaks and heals, check `Test-Output/Reports/healing-report.md`
 (readable log) and `Test-Output/healing-telemetry.json` (per-tier stats) after the run.
