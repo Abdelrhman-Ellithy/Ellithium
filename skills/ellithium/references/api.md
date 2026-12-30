@@ -1,0 +1,107 @@
+# API
+
+Every method below exists in the library. If a method is not here, look it up in the library before using it.
+
+- [Drivers](#drivers)
+- [DriverActions](#driveractions)
+- [Assertions](#assertions)
+- [Databases](#databases)
+- [Test data and files](#test-data-and-files)
+- [API environments](#api-environments)
+
+## Drivers
+
+Package `Ellithium.core.driver`.
+
+| Class | Use | Example |
+| --- | --- | --- |
+| `LocalDriverConfig` | Browser on this machine | `new LocalDriverConfig(LocalDriverType.Chrome).setHeadlessMode(HeadlessMode.True)` |
+| `RemoteDriverConfig` | Selenium Grid | `new RemoteDriverConfig(RemoteDriverType.REMOTE_Chrome, gridUrl, capabilities)` |
+| `MobileDriverConfig` | Appium | `new MobileDriverConfig(MobileDriverType.Android, appiumUrl).setDeviceName("Pixel 8").setApp("app.apk")` |
+| `CloudMobileDriverConfig` | Device cloud | `new CloudMobileDriverConfig(CloudProviderType.BROWSERSTACK, user, accessKey)` |
+
+Pass any of them to `DriverFactory.getNewDriver(config)`.
+
+- `DriverFactory`: `getCurrentDriver()`, `quitDriver()`, `isDriverAlive()`, `getNewLocalDriver(type)`, `getNewLocalDriver(type, headless)`
+- Web options (local and remote): `setHeadlessMode`, `setPrivateMode`, `setPageLoadStrategy`, `setWebSecurityMode`, `setSandboxMode`, `setCapabilities`
+- Values: `LocalDriverType` Chrome, Edge, Safari, FireFox. `RemoteDriverType` REMOTE_Chrome, REMOTE_Edge, REMOTE_Safari, REMOTE_FireFox. `MobileDriverType` Android, IOS. `CloudProviderType` BROWSERSTACK, SAUCE_LABS, LAMBDATEST, LOCAL. `HeadlessMode` and `PrivateMode` True, False. `PageLoadStrategyMode` Normal, Eager. `WebSecurityMode` SecureMode, AllowUnsecure. `SandboxMode` Sandbox, NoSandboxMode.
+
+`@WithDriver` on a TestNG method opens and closes the browser and fills the method's parameters. See [examples.md](examples.md#browser-from-an-annotation).
+
+## DriverActions
+
+`new DriverActions<>(driver)` from `Ellithium.Utilities.interactions`. Most methods that take a locator also accept `(…, int timeoutSeconds)` and `(…, int timeoutSeconds, int pollingMilliseconds)`.
+
+**`elements()`**
+- Act: `sendData(By, String)`, `sendData(By, Keys)`, `clickOnElement(By)`, `clearElement(By)`, `uploadFile(By, String path)`, `uploadMultipleFiles(By, String[])`, `scrollIntoView(By)`, `clickOnMultipleElements(By)`
+- Read: `getText(By)`, `getAttributeValue(By, String)`, `getPropertyValue(By, String)`, `getTextFromMultipleElements(By)`, `getAttributeFromMultipleElements(By, String)`
+- Check: `isElementDisplayed(By)`, `isElementPresent(By)`, `isElementEnabled(By)`, `isElementSelected(By)`, `isElementClickable(By)`, `isTextEqual(By, String)`, `isTextContains(By, String)`, `isAttributeContains(By, String attribute, String value)`
+
+**`waits()`**
+- Element: `waitForElementToBeVisible`, `waitForElementToBeClickable`, `waitForElementPresence`, `waitForElementToDisappear`, `waitForElementToBeEnabled`, `waitForElementToBeSelected`, `waitForTextToBePresentInElement(By, String)`, `waitForElementAttributeToBe(By, String, String)`
+- Count: `waitForNumberOfElementsToBe(By, int)`, `waitForNumberOfElementsToBeMoreThan(By, int)`, `waitForNumberOfElementsToBeLessThan(By, int)`, `waitForVisibilityOfAllElements(By)`
+- Page: `waitForUrlContains(String)`, `waitForUrlToBe(String)`, `waitForTitleContains(String)`, `waitForTitleIs(String)`, `waitForNumberOfWindowsToBe(int)`
+
+**`select()`** `selectDropdownByText(By, String)`, `selectDropdownByValue(By, String)`, `selectDropdownByIndex(By, int)`, `getDropdownSelectedOptions(By)`, `deselectAll(By)`
+
+**`mouse()`** `hoverOverElement(By)`, `hoverAndClick(By hover, By click)`, `dragAndDrop(By source, By target)`, `dragAndDropByOffset(By, int x, int y)`, `rightClick(By)`, `doubleClick(By)`, `moveSliderTo(By slider, By range, float value)`
+
+**`frames()`** `switchToFrameByElement(By)`, `switchToFrameByNameOrID(String)`, `switchToFrameByIndex(int)`, `switchToDefaultContent()`
+
+**`windows()`** `switchToNewWindow(String title)`, `switchToPopupWindow(String title)`, `closePopupWindow()`, `switchToLastWindow()`, `switchToWindowByIndex(int)`, `closeCurrentWindow()`, `getNumberOfWindows()`, `maximizeWindow()`, `setWindowSize(int, int)`
+
+**`alerts()`** `accept()`, `dismiss()`, `getText()`, `sendData(String)`
+
+**`cookies()`** `addCookie(Cookie)`, `getCookies()`, `getCookieNamed(String)`, `deleteCookieNamed(String)`, `deleteAllCookies()`
+
+**`navigation()`** `navigateToUrl(String)`, `refreshPage()`, `navigateBack()`, `navigateForward()`
+
+**`JSActions()`** `javascriptClick(By)`, `scrollToElement(By)`, `scrollByOffset(int, int)`, `setElementValueUsingJS(By, String)`, `uploadFileUsingJS(By, String)`
+
+**`network()`** `mockJsonResponse(String urlPattern, String json)`, `mockResponse(String urlPattern, int status, String contentType, String body)`, `authenticate(String user, String password)`, `reset()`, `close()`
+
+**`mobileActions()`** needs a driver typed as `AndroidDriver` or `IOSDriver`: `tap(By)`, `doubleTap(By)`, `longPress(By)`, `swipe(By, String direction, double percent)`, `scroll(By, String direction)`, `pinch(By, boolean zoomIn, double percent)`, `drag(By, double endX, double endY)`, `w3cTap(int x, int y)`, `setSetting(String, Object)`
+
+Shadow DOM needs nothing extra: an element inside an open shadow root is found with a normal locator. A path through a known host is written `By.cssSelector("host-card >>> button")`.
+
+## Assertions
+
+`Ellithium.Utilities.assertion.AssertionExecutor`. The actual value comes first, the expected value second. The last text is the message in the report.
+
+- `AssertionExecutor.hard`: static methods, stop at the first failure
+- `new AssertionExecutor.soft()`: collects failures until `assertAll()`. Without `assertAll()` the test passes whatever happened.
+- `AssertionExecutor.assertThat(value)`: chained checks, such as `assertThat(text).contains("Paid").isNotBlank()`
+
+Common checks: `assertTrue`, `assertFalse`, `assertEquals`, `assertNotEquals`, `assertNull`, `assertNotNull`, `assertContains`, `assertStartsWith`, `assertMatches`, `assertEmpty`, `assertNotEmpty`, `assertGreaterThan`, `assertLessThan`, `assertBetween`, `assertListEquals`.
+
+## Databases
+
+Package `Ellithium.core.DB`. Only SQLite is built in, see [setup.md](setup.md#database-libraries).
+
+**`SQLDatabaseProvider`**
+- `new SQLDatabaseProvider(SQLDBType.MY_SQL, user, password, host, port, database)`: every value is text, the port as well
+- `new SQLDatabaseProvider(SQLDBType.SQLITE, "path/to/file.db")`
+- `SQLDBType`: MY_SQL, SQL_SERVER, POSTGRES_SQL, ORACLE_SID, ORACLE_SERVICE_NAME, IBM_DB2, SQLITE
+- `executeQuery(String)` returns a `CachedRowSet`. `executeUpdate(String)` returns `boolean`. Also `executeBatchInsert(String sql, List<List<Object>> rows)`, `getRowCount(String table)`, `getColumnNames(String table)`, `closeConnection()`.
+- `executeInTransaction(connection -> …)` commits at the end and rolls back on an error. Use a `PreparedStatement` in it for values that come from outside.
+
+**`MongoDatabaseProvider`** `(connectionString, database)`: `getDocument(collection, id)`, `insertDocument(collection, document)`, `updateDocument(collection, id, update)`, `deleteDocument(collection, id)`, `getCollection(name)`, `closeConnection()`
+
+**`RedisDatabaseProvider`** `(connectionString)` or `(host, port)`: `set`, `get`, `setWithExpiry(key, value, seconds)`, `hset`, `hgetAll`, `lpush`, `lrange`, `sadd`, `smembers`, `exists`, `delete`, `closeConnection()`
+
+**`CouchbaseDatabaseProvider`** `(host, user, password, bucket)`: `get(id)`, `insert(id, json)`, `upsert(id, json)`, `exists(id)`, `delete(id)`, `executeQuery(String)`, `closeConnection()`
+
+## Test data and files
+
+`Ellithium.Utilities.generators.TestDataGenerator`, all static:
+- People: `getRandomPerson()`, `getRandomFullName()`, `getRandomEmail()`, `getUniqueEmail()`, `getUniqueUsername()`, `getRandomPhoneNumber()`, `getRandomPassword(min, max, upperCase, digits, special)`
+- Payment: `getRandomCreditCardNumber()`, `getRandomCreditCardExpiry()`, `getRandomBankAccountNumber(countryCode)`
+- Limits and bad input: `getBoundaryNumbers(min, max)`, `getBoundaryStrings(minLength, maxLength)`, `getInvalidEmails()`, `getSpecialTexts()`
+- Dates and numbers: `getRandomFutureDate(maxDays)`, `getRandomPastDate(maxDays)`, `getRandomInt(min, max)`
+- `setSeed(number)` repeats the same values, which helps to reproduce a failure
+
+`Ellithium.Utilities.helpers`: `JsonHelper.getJsonData(path)`, `CSVHelper`, `ExcelHelper.getExcelData(path, sheet)`, `PropertyHelper.getDataFromProperties(path, key)`, `PDFHelper`.
+
+## API environments
+
+`Ellithium.core.API.Environment` keeps values such as tokens and ids between API tests: `new Environment("staging")`, `set(key, value)`, `get(key)`, `getAsInteger(key)`, `has(key)`, `remove(key)`.
