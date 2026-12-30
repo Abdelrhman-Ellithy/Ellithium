@@ -14,3 +14,4 @@
 *.html linguist-detectable=false
 *.xml linguist-detectable=true
 *.rb linguist-detectable=true
+skills/** text eol=lf

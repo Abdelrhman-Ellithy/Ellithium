@@ -737,6 +737,12 @@
                 </includes>
             </resource>
             <resource>
+                <!-- The skill for AI coding agents. StartUpLoader copies it into the user's project. -->
+                <directory>skills</directory>
+                <targetPath>skills</targetPath>
+                <filtering>false</filtering>
+            </resource>
+            <resource>
                 <directory>src/main/resources/properties</directory>
                 <filtering>true</filtering>
                 <includes>
