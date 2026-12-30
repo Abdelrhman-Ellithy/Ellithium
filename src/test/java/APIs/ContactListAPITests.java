@@ -1,27 +1,52 @@
 package APIs;
+
+import APIs.server.LocalApiServer;
 import Ellithium.Utilities.assertion.AssertionExecutor;
 import Ellithium.core.API.Environment;
 import io.restassured.RestAssured;
 import io.restassured.http.ContentType;
 import io.restassured.response.Response;
+import io.restassured.specification.RequestSpecification;
+import org.testng.annotations.AfterClass;
 import org.testng.annotations.BeforeClass;
 import org.testng.annotations.Test;
 
-import static io.restassured.RestAssured.given;
-
 public class ContactListAPITests {
     private Environment env;
-    private final String USER_EMAIL = "testtt@fake.com";
+    private static final String USER_EMAIL = "test.user@example.com";
+    private static final String USER_PASSWORD = "123456789";
+    private LocalApiServer server;
 
     @BeforeClass
     public void setUp() {
-        RestAssured.baseURI = "https://thinking-tester-contact-list.herokuapp.com/";
+        server = LocalApiServer.start();
         env = new Environment("ContactList");
-        
+        registerUserWithOneContact();
+
         // Store test data in environment
-        env.set("firstName", "Amy");
-        env.set("lastName", "Smith");
+        env.set("firstName", "New");
+        env.set("lastName", "Contact");
         env.set("userEmail", USER_EMAIL);
+    }
+
+    @AfterClass(alwaysRun = true)
+    public void tearDown() {
+        if (server != null) server.close();
+    }
+
+    /** A request to this class's own server. The address is not global, so test classes can run in parallel. */
+    private RequestSpecification given() {
+        return RestAssured.given().baseUri(server.baseUrl());
+    }
+
+    /** The server starts empty, so the tests create the data that they expect. */
+    private void registerUserWithOneContact() {
+        String token = given().contentType(ContentType.JSON).body("""
+                {"firstName": "Test", "lastName": "User", "email": "%s", "password": "%s"}
+                """.formatted(USER_EMAIL, USER_PASSWORD)).post("/users").then().statusCode(201).extract().path("token");
+        given().contentType(ContentType.JSON).header("Authorization", "Bearer " + token).body("""
+                {"firstName": "First", "lastName": "Contact"}
+                """).post("/contacts").then().statusCode(201);
     }
 
     @Test(priority = 1)
@@ -29,9 +54,9 @@ public class ContactListAPITests {
         String payload = """
                 {
                     "email": "%s",
-                    "password": "123456789"
+                    "password": "%s"
                 }
-                """.formatted(env.get("userEmail"));
+                """.formatted(env.get("userEmail"), USER_PASSWORD);
 
         Response response = given()
                 .contentType(ContentType.JSON)
@@ -47,8 +72,8 @@ public class ContactListAPITests {
         env.set("token", response.jsonPath().getString("token"));
         soft.assertNotNull(env.get("token"), "Token not found in response");
 
-        soft.assertEquals(response.jsonPath().getString("user.firstName"), "said");
-        soft.assertEquals(response.jsonPath().getString("user.lastName"), "ali");
+        soft.assertEquals(response.jsonPath().getString("user.firstName"), "Test");
+        soft.assertEquals(response.jsonPath().getString("user.lastName"), "User");
         soft.assertEquals(response.jsonPath().getString("user.email"), env.get("userEmail"));
         soft.assertAll();
     }
@@ -59,7 +84,7 @@ public class ContactListAPITests {
                 {
                     "firstName": "%s",
                     "lastName": "%s",
-                    "email": "asmith@thinkingtester.com"
+                    "email": "new.contact@example.com"
                 }
                 """.formatted(env.get("firstName"), env.get("lastName"));
 
@@ -93,8 +118,8 @@ public class ContactListAPITests {
         soft.assertEquals(response.getStatusCode(), 200);
         soft.assertTrue(response.time() < 2000, "Response time exceeded");
         soft.assertEquals(response.contentType(), "application/json; charset=utf-8");
-        soft.assertEquals(response.jsonPath().getString("[0].firstName"), "Abdelrahman");
-        soft.assertEquals(response.jsonPath().getString("[0].lastName"), "Ellithy");
+        soft.assertEquals(response.jsonPath().getString("[0].firstName"), "First");
+        soft.assertEquals(response.jsonPath().getString("[0].lastName"), "Contact");
         soft.assertAll();
     }
 
@@ -118,9 +143,9 @@ public class ContactListAPITests {
     public void updateContact() {
         String payload = """
                 {
-                    "firstName": "Asaid",
-                    "lastName": "ghaly",
-                    "email": "asmith@thinkingtester.com",
+                    "firstName": "Updated",
+                    "lastName": "Name",
+                    "email": "new.contact@example.com",
                     "location": {
                         "city": "Boston, MA",
                         "country": "USA"
@@ -139,8 +164,8 @@ public class ContactListAPITests {
         soft.assertEquals(response.getStatusCode(), 200);
         soft.assertTrue(response.time() < 2000, "Response time exceeded");
         soft.assertEquals(response.contentType(), "application/json; charset=utf-8");
-        soft.assertEquals(response.jsonPath().getString("firstName"), "Asaid");
-        soft.assertEquals(response.jsonPath().getString("lastName"), "ghaly");
+        soft.assertEquals(response.jsonPath().getString("firstName"), "Updated");
+        soft.assertEquals(response.jsonPath().getString("lastName"), "Name");
         soft.assertAll();
     }
 
@@ -184,9 +209,9 @@ public class ContactListAPITests {
     public void addContactWithLongLastName() {
         String payload = """
                 {
-                    "firstName": "Amy",
+                    "firstName": "New",
                     "lastName": "mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm",
-                    "email": "asmith@thinkingtester.com"
+                    "email": "new.contact@example.com"
                 }
                 """;
 
@@ -216,5 +241,31 @@ public class ContactListAPITests {
         soft.assertTrue(response.time() < 2000, "Response time exceeded");
         soft.assertTrue(response.getBody().asString().contains("Please authenticate"));
         soft.assertAll();
+    }
+
+    @Test(priority = 10)
+    public void deletedContactIsGone() {
+        AssertionExecutor.hard.assertEquals(given().header("Authorization", "Bearer " + env.get("token"))
+                .get("/contacts/" + env.get("contactId")).getStatusCode(), 404);
+    }
+
+    @Test(priority = 11)
+    public void contactsOfOtherUsersAreHidden() {
+        String other = given().contentType(ContentType.JSON).body("""
+                {"firstName": "Other", "lastName": "User", "email": "other.user@example.com", "password": "987654321"}
+                """).post("/users").then().statusCode(201).extract().path("token");
+        Response response = given().header("Authorization", "Bearer " + other).get("/contacts");
+        AssertionExecutor.soft soft = new AssertionExecutor.soft();
+        soft.assertEquals(response.getStatusCode(), 200);
+        soft.assertEquals(response.jsonPath().getList("$").size(), 0);
+        soft.assertAll();
+    }
+
+    @Test(priority = 12)
+    public void anEmailCanBeRegisteredOnlyOnce() {
+        Response response = given().contentType(ContentType.JSON).body("""
+                {"firstName": "Test", "lastName": "User", "email": "%s", "password": "%s"}
+                """.formatted(USER_EMAIL, USER_PASSWORD)).post("/users");
+        AssertionExecutor.hard.assertEquals(response.getStatusCode(), 400);
     }
 }
