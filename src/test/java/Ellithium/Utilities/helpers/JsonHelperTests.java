@@ -499,4 +499,15 @@ public class JsonHelperTests {
         public int age;
         public String email;
     }
+
+    @Test
+    public void aNestedPathThatDoesNotExistGivesNull() throws IOException {
+        Files.writeString(Path.of(TEST_JSON), "{\"user\": \"a\", \"roles\": [{\"name\": \"admin\"}]}");
+        org.testng.Assert.assertEquals(JsonHelper.getValueFromNestedPath(TEST_JSON, List.of("user")), "a");
+        org.testng.Assert.assertEquals(JsonHelper.getValueFromNestedPath(TEST_JSON, List.of("roles", "0", "name")), "admin");
+        for (List<String> path : List.of(List.of("user", "name"), List.of("user", "name", "first"), List.of("roles", "1", "name"),
+                List.of("roles", "-1", "name"), List.of("roles", "first"), List.of("roles", "0", "name", "x"))) {
+            org.testng.Assert.assertNull(JsonHelper.getValueFromNestedPath(TEST_JSON, path), path.toString());
+        }
+    }
 }

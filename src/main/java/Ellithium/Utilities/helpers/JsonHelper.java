@@ -629,10 +629,12 @@ public class JsonHelper {
                         try {
                             int index = Integer.parseInt(key);
                             JsonArray array = currentElement.getAsJsonArray();
-                            currentElement = index < array.size() ? array.get(index) : null;
+                            currentElement = index >= 0 && index < array.size() ? array.get(index) : null;
                         } catch (NumberFormatException e) {
                             return null;
                         }
+                    } else {
+                        currentElement = null; // a plain value has nothing below it
                     }
                     if(currentElement == null) break;
                 }
