@@ -109,7 +109,7 @@ public class MongoDatabaseProvider implements NoSQLDatabaseProvider {
             return database.runCommand(command);
         } catch (Exception e) {
             Reporter.log("Failed to execute query: " + query + ". Error: " + e.getMessage(), LogLevel.ERROR);
-            return null;
+            throw new NoSQLRuntimeException("Failed to execute query: " + query, e);
         }
     }
 
@@ -196,7 +196,7 @@ public class MongoDatabaseProvider implements NoSQLDatabaseProvider {
             return result;
         } catch (Exception e) {
             Reporter.log("Failed to check document existence: " + key + ". Error: " + e.getMessage(), LogLevel.ERROR);
-            return false;
+            throw new NoSQLRuntimeException("Failed to check document existence: " + key, e);
         }
     }
 
@@ -216,7 +216,7 @@ public class MongoDatabaseProvider implements NoSQLDatabaseProvider {
             return result > 0;
         } catch (Exception e) {
             Reporter.log("Failed to delete document: " + key + ". Error: " + e.getMessage(), LogLevel.ERROR);
-            return false;
+            throw new NoSQLRuntimeException("Failed to delete document: " + key, e);
         }
     }
 
@@ -240,7 +240,7 @@ public class MongoDatabaseProvider implements NoSQLDatabaseProvider {
             return true;
         } catch (Exception e) {
             Reporter.log("Failed to set expiry for document: " + key + ". Error: " + e.getMessage(), LogLevel.ERROR);
-            return false;
+            throw new NoSQLRuntimeException("Failed to set expiry for document: " + key, e);
         }
     }
 
@@ -261,7 +261,7 @@ public class MongoDatabaseProvider implements NoSQLDatabaseProvider {
             return Optional.ofNullable(result);
         } catch (Exception e) {
             Reporter.log("Failed to get document: " + docId + ". Error: " + e.getMessage(), LogLevel.ERROR);
-            return Optional.empty();
+            throw new NoSQLRuntimeException("Failed to get document: " + docId, e);
         }
     }
 
