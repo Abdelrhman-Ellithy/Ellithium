@@ -82,6 +82,7 @@
         <EllithiumVersion>3.4.0</EllithiumVersion>
         <!-- Test parallelism, overridable from the CLI (e.g. -Dsurefire.parallel=classes
              -Dsurefire.threadCount=10). Defaults run single-threaded so unit runs are unaffected. -->
+        <maven.test.failure.ignore>true</maven.test.failure.ignore>
         <surefire.parallel>classes</surefire.parallel>
         <surefire.threadCount>1</surefire.threadCount>
         <maven.compiler.source>25</maven.compiler.source>
@@ -660,7 +661,8 @@
                     <threadCount>${surefire.threadCount}</threadCount>
                     <perCoreThreadCount>false</perCoreThreadCount>
                     <printSummary>false</printSummary>
-                    <testFailureIgnore>true</testFailureIgnore>
+                    <!-- true by default, so the report is always written; CI jobs pass -Dmaven.test.failure.ignore=false to fail on a failed test -->
+                    <testFailureIgnore>${maven.test.failure.ignore}</testFailureIgnore>
                     <failIfNoSpecifiedTests>false</failIfNoSpecifiedTests>
                     <failIfNoTests>false</failIfNoTests>
                     <trimStackTrace>false</trimStackTrace>
