@@ -41,8 +41,10 @@ public class CSVHelper {
                 Reporter.log("Successfully read CSV file: ", LogLevel.INFO_GREEN, filePath);
             } catch (FileNotFoundException e) {
                 Reporter.log("CSV file not found: ", LogLevel.ERROR, filePath);
+                throw FileHelperException.of("CSV file not found: " + filePath, e);
             } catch (IOException e) {
                 Reporter.log("Failed to read CSV file: ", LogLevel.ERROR, filePath);
+                throw FileHelperException.of("Failed to read CSV file: " + filePath, e);
             }
         }
         return data;
@@ -91,9 +93,11 @@ public class CSVHelper {
                     Reporter.log("Successfully wrote data to CSV file: ", LogLevel.INFO_GREEN, filePath);
                 } catch (IOException e) {
                     Reporter.log("Failed to write data to CSV file: ", LogLevel.ERROR, filePath);
+                    throw FileHelperException.of("Failed to write data to CSV file: " + filePath, e);
                 }
             } catch (IOException e) {
                 Reporter.log("Failed to create CSV file: ", LogLevel.ERROR, filePath);
+                throw FileHelperException.of("Failed to create CSV file: " + filePath, e);
             }
         }
     }
@@ -130,8 +134,10 @@ public class CSVHelper {
                 Reporter.log("Successfully fetched filtered CSV data from file: ", LogLevel.INFO_GREEN, filePath);
             } catch (FileNotFoundException e) {
                 Reporter.log("CSV file not found: ", LogLevel.ERROR, filePath);
+                throw FileHelperException.of("CSV file not found: " + filePath, e);
             } catch (IOException e) {
                 Reporter.log("Failed to fetch CSV data from file: ", LogLevel.ERROR, filePath);
+                throw FileHelperException.of("Failed to fetch CSV data from file: " + filePath, e);
             }
         }
         return filteredData;
@@ -155,6 +161,7 @@ public class CSVHelper {
                 Reporter.log("Successfully read column: " + columnName + " from CSV file: ", LogLevel.INFO_GREEN, filePath);
             } catch (IOException e) {
                 Reporter.log("Failed to read column from CSV file: ", LogLevel.ERROR, filePath);
+                throw FileHelperException.of("Failed to read column from CSV file: " + filePath, e);
             }
         }
         return columnData;
@@ -180,6 +187,7 @@ public class CSVHelper {
                 Reporter.log("Successfully read cell data from CSV file: ", LogLevel.INFO_GREEN, filePath);
             } catch (IOException e) {
                 Reporter.log("Failed to read cell data from CSV file: ", LogLevel.ERROR, filePath);
+                throw FileHelperException.of("Failed to read cell data from CSV file: " + filePath, e);
             }
         }
         return cellData;
@@ -204,6 +212,7 @@ public class CSVHelper {
                 Reporter.log("Successfully read row from CSV file: ", LogLevel.INFO_GREEN, filePath);
             } catch (IOException e) {
                 Reporter.log("Failed to read row from CSV file: ", LogLevel.ERROR, filePath);
+                throw FileHelperException.of("Failed to read row from CSV file: " + filePath, e);
             }
         }
         return rowData;
@@ -228,6 +237,7 @@ public class CSVHelper {
                 Reporter.log("Successfully wrote data to cell in CSV file: ", LogLevel.INFO_GREEN, filePath);
             } catch (Exception e) {
                 Reporter.log("Failed to write to cell in CSV file: ", LogLevel.ERROR, filePath);
+                throw FileHelperException.of("Failed to write to cell in CSV file: " + filePath, e);
             }
         }
     }
@@ -276,6 +286,7 @@ public class CSVHelper {
                 Reporter.log("Successfully appended data to CSV file: ", LogLevel.INFO_GREEN, filePath);
             } catch (IOException e) {
                 Reporter.log("Failed to append data to CSV file: ", LogLevel.ERROR, filePath);
+                throw FileHelperException.of("Failed to append data to CSV file: " + filePath, e);
             }
         }
     }
@@ -297,6 +308,7 @@ public class CSVHelper {
                 Reporter.log("Successfully deleted row from CSV file: ", LogLevel.INFO_GREEN, filePath);
             } catch (Exception e) {
                 Reporter.log("Failed to delete row from CSV file: ", LogLevel.ERROR, filePath);
+                throw FileHelperException.of("Failed to delete row from CSV file: " + filePath, e);
             }
         }
     }
@@ -318,6 +330,7 @@ public class CSVHelper {
                 Reporter.log("Successfully deleted column from CSV file: ", LogLevel.INFO_GREEN, filePath);
             } catch (Exception e) {
                 Reporter.log("Failed to delete column from CSV file: ", LogLevel.ERROR, filePath);
+                throw FileHelperException.of("Failed to delete column from CSV file: " + filePath, e);
             }
         }
     }
@@ -349,6 +362,7 @@ public class CSVHelper {
                 Reporter.log("Successfully filtered data from CSV file: ", LogLevel.INFO_GREEN, filePath);
             } catch (Exception e) {
                 Reporter.log("Failed to filter data from CSV file: ", LogLevel.ERROR, filePath);
+                throw FileHelperException.of("Failed to filter data from CSV file: " + filePath, e);
             }
         }
         return filteredData;
@@ -394,6 +408,7 @@ public class CSVHelper {
                 Reporter.log("Successfully replaced column data in CSV file: ", LogLevel.INFO_GREEN, filePath);
             } catch (Exception e) {
                 Reporter.log("Failed to replace column data in CSV file: ", LogLevel.ERROR, filePath);
+                throw FileHelperException.of("Failed to replace column data in CSV file: " + filePath, e);
             }
         }
     }
@@ -415,6 +430,7 @@ public class CSVHelper {
                 Reporter.log("Successfully exported CSV data to list: ", LogLevel.INFO_GREEN, filePath);
             } catch (IOException e) {
                 Reporter.log("Failed to export CSV data to list: ", LogLevel.ERROR, filePath);
+                throw FileHelperException.of("Failed to export CSV data to list: " + filePath, e);
             }
         }
         return listData;
@@ -441,6 +457,7 @@ public class CSVHelper {
                     Reporter.log("Successfully merged CSV files: ", LogLevel.INFO_GREEN, outputFilePath);
                 } catch (Exception e) {
                     Reporter.log("Failed to merge CSV files: ", LogLevel.ERROR, outputFilePath);
+                    throw FileHelperException.of("Failed to merge CSV files: " + outputFilePath, e);
                 }
             }
         }
@@ -560,6 +577,7 @@ public class CSVHelper {
                 Reporter.log("Found " + duplicates.size() + " duplicates", LogLevel.INFO_GREEN, filePath);
             } catch (Exception e) {
                 Reporter.log("Failed to find duplicates: " + e.getMessage(), LogLevel.ERROR, filePath);
+                throw FileHelperException.of("Failed to find duplicates: " + filePath, e);
             }
         }
         return duplicates;
@@ -583,6 +601,7 @@ public class CSVHelper {
                 Reporter.log("Column added successfully", LogLevel.INFO_GREEN, filePath);
             } catch (Exception e) {
                 Reporter.log("Failed to add column: " + e.getMessage(), LogLevel.ERROR, filePath);
+                throw FileHelperException.of("Failed to add column: " + filePath, e);
             }
         }
     }
@@ -606,6 +625,7 @@ public class CSVHelper {
                 Reporter.log("Column renamed successfully", LogLevel.INFO_GREEN, filePath);
             } catch (Exception e) {
                 Reporter.log("Failed to rename column: " + e.getMessage(), LogLevel.ERROR, filePath);
+                throw FileHelperException.of("Failed to rename column: " + filePath, e);
             }
         }
     }
