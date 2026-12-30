@@ -582,9 +582,7 @@ public class SQLDatabaseProvider implements SQLProvider {
                 }
                 int[] batchResults = statement.executeBatch();
                 connection.commit();
-                for (int rows : batchResults) {
-                    totalRowsAffected += Math.max(rows, 0);
-                }
+                totalRowsAffected = affectedRows(batchResults);
             } catch (SQLException e) {
                 connection.rollback();
                 handleSQLException("Batch insert failed", e);
@@ -593,6 +591,13 @@ public class SQLDatabaseProvider implements SQLProvider {
             handleSQLException("Database connection error during batch insert", e);
         }
         return totalRowsAffected;
+    }
+
+    /** MySQL and PostgreSQL can send the batch as one statement and then report "done, count unknown" for each record. */
+    static int affectedRows(int[] batchResults) {
+        int total = 0;
+        for (int rows : batchResults) total += rows == Statement.SUCCESS_NO_INFO ? 1 : Math.max(rows, 0);
+        return total;
     }
 
     /**
