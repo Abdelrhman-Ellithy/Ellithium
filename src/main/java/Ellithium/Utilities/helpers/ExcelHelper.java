@@ -33,7 +33,7 @@ public class ExcelHelper {
                 Sheet sheet = workbook.getSheet(sheetName);
                 if (sheet == null) {
                     Reporter.log("Sheet " + sheetName, LogLevel.ERROR, " does not exist in " + filePath);
-                    return data;
+                    throw new FileHelperException("Sheet " + sheetName + " does not exist in " + filePath);
                 }
 
                 Iterator<Row> rowIterator = sheet.iterator();
@@ -54,6 +54,7 @@ public class ExcelHelper {
                 Reporter.log("Successfully read Excel file: ", LogLevel.INFO_GREEN, filePath + ", sheet: " + sheetName);
             } catch (IOException e) {
                 Reporter.log("Failed to read Excel data from file: ", LogLevel.ERROR, filePath + ", sheet: " + sheetName);
+                throw FileHelperException.of("Failed to read Excel data from file: " + filePath + ", sheet: " + sheetName, e);
             }
         }
         return data;
@@ -125,6 +126,7 @@ public class ExcelHelper {
                 }
             } catch (IOException e) {
                 Reporter.log("Failed to write data to Excel file: ", LogLevel.ERROR, filePath + ", sheet: " + sheetName);
+                throw FileHelperException.of("Failed to write data to Excel file: " + filePath + ", sheet: " + sheetName, e);
             } finally {
                 if (workbook != null) {
                     try {
@@ -167,9 +169,11 @@ public class ExcelHelper {
                     }
                 } else {
                     Reporter.log("Sheet " + sheetName + " does not exist.", LogLevel.ERROR);
+                    throw new FileHelperException("Sheet " + sheetName + " does not exist in " + filePath);
                 }
             } catch (IOException e) {
                 Reporter.log("Error while reading column data: ", LogLevel.ERROR, e.getMessage());
+                throw FileHelperException.of("Error while reading column data: " + filePath, e);
             }
         }
         return columnData;
@@ -196,9 +200,11 @@ public class ExcelHelper {
                     }
                 } else {
                     Reporter.log("Sheet " + sheetName + " does not exist.", LogLevel.ERROR);
+                    throw new FileHelperException("Sheet " + sheetName + " does not exist in " + filePath);
                 }
             } catch (IOException e) {
                 Reporter.log("Error while reading cell data: ", LogLevel.ERROR, e.getMessage());
+                throw FileHelperException.of("Error while reading cell data: " + filePath, e);
             }
         }
         return "";
@@ -226,9 +232,11 @@ public class ExcelHelper {
                     }
                 } else {
                     Reporter.log("Sheet " + sheetName + " does not exist.", LogLevel.ERROR);
+                    throw new FileHelperException("Sheet " + sheetName + " does not exist in " + filePath);
                 }
             } catch (IOException e) {
                 Reporter.log("Error while reading row data: ", LogLevel.ERROR, e.getMessage());
+                throw FileHelperException.of("Error while reading row data: " + filePath, e);
             }
         }
         return rowData;
@@ -294,7 +302,7 @@ public class ExcelHelper {
                 Sheet sheet = workbook.getSheet(sheetName);
                 if (sheet == null) {
                     Reporter.log("Sheet " + sheetName, LogLevel.ERROR, " does not exist in " + filePath);
-                    return columnData;
+                    throw new FileHelperException("Sheet " + sheetName + " does not exist in " + filePath);
                 }
                 sheet.forEach(row -> {
                     Cell cell = row.getCell(columnIndex, Row.MissingCellPolicy.CREATE_NULL_AS_BLANK);
@@ -303,6 +311,7 @@ public class ExcelHelper {
                 Reporter.log("Successfully read column from Excel file: ", LogLevel.INFO_GREEN, filePath + ", sheet: " + sheetName);
             } catch (IOException e) {
                 Reporter.log("Failed to read column from Excel file: ", LogLevel.ERROR, filePath + ", sheet: " + sheetName);
+                throw FileHelperException.of("Failed to read column from Excel file: " + filePath + ", sheet: " + sheetName, e);
             }
         }
         return columnData;
@@ -325,7 +334,7 @@ public class ExcelHelper {
                 Sheet sheet = workbook.getSheet(sheetName);
                 if (sheet == null) {
                     Reporter.log("Sheet " + sheetName, LogLevel.ERROR, " does not exist in " + filePath);
-                    return cellValue;
+                    throw new FileHelperException("Sheet " + sheetName + " does not exist in " + filePath);
                 }
                 Row row = sheet.getRow(rowIndex);
                 if (row != null) {
@@ -335,6 +344,7 @@ public class ExcelHelper {
                 Reporter.log("Successfully read cell from Excel file: ", LogLevel.INFO_GREEN, filePath + ", sheet: " + sheetName);
             } catch (IOException e) {
                 Reporter.log("Failed to read cell from Excel file: ", LogLevel.ERROR, filePath + ", sheet: " + sheetName);
+                throw FileHelperException.of("Failed to read cell from Excel file: " + filePath + ", sheet: " + sheetName, e);
             }
         }
         return cellValue;
@@ -356,7 +366,7 @@ public class ExcelHelper {
                 Sheet sheet = workbook.getSheet(sheetName);
                 if (sheet == null) {
                     Reporter.log("Sheet " + sheetName, LogLevel.ERROR, " does not exist in " + filePath);
-                    return rowData;
+                    throw new FileHelperException("Sheet " + sheetName + " does not exist in " + filePath);
                 }
                 Row headerRow = sheet.getRow(0);
                 Row dataRow = sheet.getRow(rowIndex);
@@ -370,6 +380,7 @@ public class ExcelHelper {
                 Reporter.log("Successfully read row from Excel file: ", LogLevel.INFO_GREEN, filePath + ", sheet: " + sheetName);
             } catch (IOException e) {
                 Reporter.log("Failed to read row from Excel file: ", LogLevel.ERROR, filePath + ", sheet: " + sheetName);
+                throw FileHelperException.of("Failed to read row from Excel file: " + filePath + ", sheet: " + sheetName, e);
             }
         }
         return rowData;
@@ -414,6 +425,7 @@ public class ExcelHelper {
                 }
             } catch (IOException e) {
                 Reporter.log("Failed to write to cell in Excel file: ", LogLevel.ERROR, filePath + ", sheet: " + sheetName);
+                throw FileHelperException.of("Failed to write to cell in Excel file: " + filePath + ", sheet: " + sheetName, e);
             } finally {
                 if (workbook != null) {
                     try {
@@ -441,7 +453,7 @@ public class ExcelHelper {
                 Sheet sheet = workbook.getSheet(sheetName);
                 if (sheet == null) {
                     Reporter.log("Sheet " + sheetName + " does not exist.", LogLevel.ERROR);
-                    return;
+                    throw new FileHelperException("Sheet " + sheetName + " does not exist in " + filePath);
                 }
 
                 Row headerRow = sheet.getRow(0);
@@ -471,6 +483,7 @@ public class ExcelHelper {
                 Reporter.log("Replaced all occurrences of '" + oldValue + "' with '" + newValue + "' in column " + columnName, LogLevel.INFO_GREEN);
             } catch (IOException e) {
                 Reporter.log("Error while replacing column data: " + e.getMessage(), LogLevel.ERROR);
+                throw FileHelperException.of("Error while replacing column data: " + filePath, e);
             }
         }
     }
@@ -488,7 +501,7 @@ public class ExcelHelper {
                 Sheet sheet = workbook.getSheet(sheetName);
                 if (sheet == null) {
                     Reporter.log("Sheet " + sheetName + " does not exist.", LogLevel.ERROR);
-                    return;
+                    throw new FileHelperException("Sheet " + sheetName + " does not exist in " + filePath);
                 }
 
                 int lastRowNum = sheet.getLastRowNum();
@@ -510,6 +523,7 @@ public class ExcelHelper {
                 Reporter.log("Appended new rows to the Excel sheet.", LogLevel.INFO_GREEN);
             } catch (IOException e) {
                 Reporter.log("Error while appending data: " + e.getMessage(), LogLevel.ERROR);
+                throw FileHelperException.of("Error while appending data: " + filePath, e);
             }
         }
     }
@@ -527,7 +541,7 @@ public class ExcelHelper {
                 Sheet sheet = workbook.getSheet(sheetName);
                 if (sheet == null) {
                     Reporter.log("Sheet " + sheetName + " does not exist.", LogLevel.ERROR);
-                    return;
+                    throw new FileHelperException("Sheet " + sheetName + " does not exist in " + filePath);
                 }
 
                 Row row = sheet.getRow(rowIndex);
@@ -546,6 +560,7 @@ public class ExcelHelper {
                 Reporter.log("Deleted row " + rowIndex + " from the Excel sheet.", LogLevel.INFO_GREEN);
             } catch (IOException e) {
                 Reporter.log("Error while deleting row: " + e.getMessage(), LogLevel.ERROR);
+                throw FileHelperException.of("Error while deleting row: " + filePath, e);
             }
         }
     }
@@ -566,7 +581,7 @@ public class ExcelHelper {
                 Sheet sheet = workbook.getSheet(sheetName);
                 if (sheet == null) {
                     Reporter.log("Sheet " + sheetName + " does not exist.", LogLevel.ERROR);
-                    return filteredRows;
+                    throw new FileHelperException("Sheet " + sheetName + " does not exist in " + filePath);
                 }
                 Row headerRow = sheet.getRow(0);
                 List<String> headers = new ArrayList<>();
@@ -590,6 +605,7 @@ public class ExcelHelper {
                 Reporter.log("Filtered rows in sheet " + sheetName + " based on value: " + filterValue + ".", LogLevel.INFO_GREEN);
             } catch (IOException e) {
                 Reporter.log("Error while filtering rows: " + e.getMessage(), LogLevel.ERROR);
+                throw FileHelperException.of("Error while filtering rows: " + filePath, e);
             }
         }
         return filteredRows;
@@ -608,7 +624,7 @@ public class ExcelHelper {
                 Sheet sheet = workbook.getSheet(sheetName);
                 if (sheet == null) {
                     Reporter.log("Sheet " + sheetName + " does not exist.", LogLevel.ERROR);
-                    return;
+                    throw new FileHelperException("Sheet " + sheetName + " does not exist in " + filePath);
                 }
 
                 for (Row row : sheet) {
@@ -623,6 +639,7 @@ public class ExcelHelper {
                 Reporter.log("Deleted column " + columnIndex + " from sheet " + sheetName + ".", LogLevel.INFO_GREEN);
             } catch (IOException e) {
                 Reporter.log("Error while deleting column: " + e.getMessage(), LogLevel.ERROR);
+                throw FileHelperException.of("Error while deleting column: " + filePath, e);
             }
         }
     }
@@ -641,7 +658,7 @@ public class ExcelHelper {
                 Sheet sheet = workbook.getSheet(sheetName);
                 if (sheet == null) {
                     Reporter.log("Sheet " + sheetName + " does not exist.", LogLevel.ERROR);
-                    return;
+                    throw new FileHelperException("Sheet " + sheetName + " does not exist in " + filePath);
                 }
 
                 List<List<String>> snapshot = new ArrayList<>();
@@ -675,6 +692,7 @@ public class ExcelHelper {
                         (ascending ? " in ascending order." : " in descending order."), LogLevel.INFO_GREEN);
             } catch (IOException e) {
                 Reporter.log("Error while sorting rows: " + e.getMessage(), LogLevel.ERROR);
+                throw FileHelperException.of("Error while sorting rows: " + filePath, e);
             }
         }
     }
@@ -718,6 +736,7 @@ public class ExcelHelper {
                 Reporter.log("Successfully merged " + filePaths.size() + " files into " + outputFilePath + ".", LogLevel.INFO_GREEN);
             } catch (IOException e) {
                 Reporter.log("Error while merging Excel files: " + e.getMessage(), LogLevel.ERROR);
+                throw FileHelperException.of("Error while merging Excel files: " + outputFilePath, e);
             }
         });
     }
@@ -791,7 +810,7 @@ public class ExcelHelper {
                 return firstRow == null || firstRow.getPhysicalNumberOfCells() == 0;
             } catch (IOException e) {
                 Reporter.log("Error checking if sheet is empty: ", LogLevel.ERROR, e.getMessage());
-                return true;
+                throw FileHelperException.of("Error checking if sheet is empty: " + filePath, e);
             }
         }
     }
@@ -812,6 +831,7 @@ public class ExcelHelper {
                 Reporter.log("Successfully created sheet: ", LogLevel.INFO_GREEN, sheetName);
             } catch (IOException e) {
                 Reporter.log("Error creating sheet: ", LogLevel.ERROR, e.getMessage());
+                throw FileHelperException.of("Error creating sheet: " + filePath, e);
             }
         }
     }

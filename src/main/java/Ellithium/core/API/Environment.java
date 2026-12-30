@@ -100,7 +100,7 @@ public class Environment {
             log("Key cannot be null or empty", LogLevel.ERROR);
             return null;
         }
-        String fileValue =  JsonHelper.getJsonKeyValue(envFilePath, key);
+        String fileValue = hasFile() ? JsonHelper.getJsonKeyValue(envFilePath, key) : null;
         if (fileValue != null) {
             log("Retrieved value from file for key: " + key, LogLevel.INFO_BLUE);
             return fileValue;
@@ -158,7 +158,7 @@ public class Environment {
      * Checks if key exists
      */
     public boolean has(String key) {
-        return JsonHelper.getJsonKeyValue(envFilePath, key) != null;
+        return hasFile() && JsonHelper.getJsonKeyValue(envFilePath, key) != null;
     }
 
     /**
@@ -191,8 +191,7 @@ public class Environment {
      * Gets all keys
      */
     public List<String> keys() {
-        File envFile = new File(envFilePath);
-        Map<String, Object> fileVars = JsonHelper.getNestedJsonData(envFilePath);
+        Map<String, Object> fileVars = hasFile() ? JsonHelper.getNestedJsonData(envFilePath) : null;
         Set<String> allKeys = new HashSet<>();
         if (fileVars != null) {
             allKeys.addAll(fileVars.keySet());
@@ -203,6 +202,11 @@ public class Environment {
     /**
      * Gets environment name
      */
+    /** A new environment has no file until its first variable is set. */
+    private boolean hasFile() {
+        return new File(envFilePath).exists();
+    }
+
     public String name() {
         return name;
     }

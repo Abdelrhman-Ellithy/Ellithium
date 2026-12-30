@@ -38,7 +38,7 @@ public class PDFHelper {
         File file = new File(filePath);
         if (!file.exists()) {
             Reporter.log("File does not exist: ", LogLevel.ERROR, filePath);
-            return "";
+            throw new FileHelperException("File does not exist: " + filePath);
         }
         synchronized (getFileLock(filePath)) {
             try (PDDocument document = PDDocument.load(file)) {
@@ -49,7 +49,7 @@ public class PDFHelper {
             } catch (IOException e) {
                 Reporter.log("Failed to read PDF file: ", LogLevel.ERROR, filePath);
                 Reporter.log("Root Cause: ", LogLevel.ERROR, e.getMessage() != null ? e.getMessage() : "Unknown error");
-                return "";
+                throw FileHelperException.of("Failed to read PDF file: " + filePath, e);
             }
         }
     }
@@ -111,6 +111,7 @@ public class PDFHelper {
             } catch (IOException e) {
                 Reporter.log("Failed to write PDF file: ", LogLevel.ERROR, filePath);
                 Reporter.log("Root Cause: ", LogLevel.ERROR, e.getMessage() != null ? e.getMessage() : "Unknown error");
+                throw FileHelperException.of("Failed to write PDF file: " + filePath, e);
             }
         }
     }
@@ -172,6 +173,7 @@ public class PDFHelper {
             } catch (IOException e) {
                 Reporter.log("Failed to append to PDF file: ", LogLevel.ERROR, filePath);
                 Reporter.log("Root Cause: ", LogLevel.ERROR, e.getMessage() != null ? e.getMessage() : "Unknown error");
+                throw FileHelperException.of("Failed to append to PDF file: " + filePath, e);
             }
         }
     }
@@ -209,6 +211,7 @@ public class PDFHelper {
         } catch (IOException e) {
             Reporter.log("Failed to merge PDF files: ", LogLevel.ERROR, outputFilePath);
             Reporter.log("Root Cause: ", LogLevel.ERROR, e.getMessage() != null ? e.getMessage() : "Unknown error");
+            throw FileHelperException.of("Failed to merge PDF files: " + outputFilePath, e);
         }
     }
 
@@ -237,6 +240,7 @@ public class PDFHelper {
         } catch (IOException e) {
             Reporter.log("Failed to extract page from PDF file: ", LogLevel.ERROR, inputFilePath);
             Reporter.log("Root Cause: ", LogLevel.ERROR, e.getMessage() != null ? e.getMessage() : "Unknown error");
+            throw FileHelperException.of("Failed to extract page from PDF file: " + inputFilePath, e);
         }
     }
 
@@ -257,7 +261,7 @@ public class PDFHelper {
         } catch (IOException e) {
             Reporter.log("Failed to compare PDF files: ", LogLevel.ERROR, filePath1 + " & " + filePath2);
             Reporter.log("Root Cause: ", LogLevel.ERROR, e.getMessage() != null ? e.getMessage() : "Unknown error");
-            return false;
+            throw FileHelperException.of("Failed to compare PDF files: " + filePath1 + " & " + filePath2, e);
         }
     }
 
@@ -281,6 +285,7 @@ public class PDFHelper {
         } catch (IOException e) {
             Reporter.log("Failed to split PDF file: ", LogLevel.ERROR, inputFilePath);
             Reporter.log("Root Cause: ", LogLevel.ERROR, e.getMessage() != null ? e.getMessage() : "Unknown error");
+            throw FileHelperException.of("Failed to split PDF file: " + inputFilePath, e);
         }
     }
 
@@ -306,6 +311,7 @@ public class PDFHelper {
         } catch (IOException e) {
             Reporter.log("Failed to add image to PDF: ", LogLevel.ERROR, outputFilePath);
             Reporter.log("Root Cause: ", LogLevel.ERROR, e.getMessage() != null ? e.getMessage() : "Unknown error");
+            throw FileHelperException.of("Failed to add image to PDF: " + outputFilePath, e);
         }
     }
 
@@ -328,6 +334,7 @@ public class PDFHelper {
         } catch (IOException e) {
             Reporter.log("Failed to encrypt PDF: ", LogLevel.ERROR, outputFilePath);
             Reporter.log("Root Cause: ", LogLevel.ERROR, e.getMessage() != null ? e.getMessage() : "Unknown error");
+            throw FileHelperException.of("Failed to encrypt PDF: " + outputFilePath, e);
         }
     }
 
@@ -358,6 +365,7 @@ public class PDFHelper {
         } catch (IOException e) {
             Reporter.log("Failed to add watermark: ", LogLevel.ERROR, outputFilePath);
             Reporter.log("Root Cause: ", LogLevel.ERROR, e.getMessage() != null ? e.getMessage() : "Unknown error");
+            throw FileHelperException.of("Failed to add watermark: " + outputFilePath, e);
         }
     }
 
@@ -378,6 +386,7 @@ public class PDFHelper {
         } catch (IOException e) {
             Reporter.log("Failed to update metadata: ", LogLevel.ERROR, outputFilePath);
             Reporter.log("Root Cause: ", LogLevel.ERROR, e.getMessage() != null ? e.getMessage() : "Unknown error");
+            throw FileHelperException.of("Failed to update metadata: " + outputFilePath, e);
         }
     }
 
@@ -395,7 +404,7 @@ public class PDFHelper {
         } catch (IOException e) {
             Reporter.log("Failed to check encryption status: ", LogLevel.ERROR, filePath);
             Reporter.log("Root Cause: ", LogLevel.ERROR, e.getMessage() != null ? e.getMessage() : "Unknown error");
-            return false;
+            throw FileHelperException.of("Failed to check encryption status: " + filePath, e);
         }
     }
 
@@ -427,6 +436,7 @@ public class PDFHelper {
         } catch (IOException e) {
             Reporter.log("Failed to remove pages: ", LogLevel.ERROR, outputFilePath);
             Reporter.log("Root Cause: ", LogLevel.ERROR, e.getMessage() != null ? e.getMessage() : "Unknown error");
+            throw FileHelperException.of("Failed to remove pages: " + outputFilePath, e);
         }
     }
 
@@ -446,20 +456,21 @@ public class PDFHelper {
         } catch (IOException e) {
             Reporter.log("Failed to rotate page: ", LogLevel.ERROR, outputFilePath);
             Reporter.log("Root Cause: ", LogLevel.ERROR, e.getMessage() != null ? e.getMessage() : "Unknown error");
+            throw FileHelperException.of("Failed to rotate page: " + outputFilePath, e);
         }
     }
 
     /**
      * Retrieves the total number of pages in a PDF file.
      * @param filePath the PDF file path.
-     * @return the page count, or -1 if retrieval fails.
+     * @return the page count.
      */
     public static int getPageCount(String filePath) {
         try (PDDocument document = PDDocument.load(new File(filePath))) {
             return document.getNumberOfPages();
         } catch (IOException e) {
             Reporter.log("Failed to get page count: ", LogLevel.ERROR, filePath);
-            return -1;
+            throw FileHelperException.of("Failed to get page count: " + filePath, e);
         }
     }
 
@@ -478,6 +489,7 @@ public class PDFHelper {
         } catch (IOException e) {
             Reporter.log("Failed to add blank pages: ", LogLevel.ERROR, filePath);
             Reporter.log("Root Cause: ", LogLevel.ERROR, e.getMessage() != null ? e.getMessage() : "Unknown error");
+            throw FileHelperException.of("Failed to add blank pages: " + filePath, e);
         }
     }
 
@@ -485,7 +497,7 @@ public class PDFHelper {
      * Retrieves the dimensions of a particular page in the PDF.
      * @param filePath the PDF file path.
      * @param pageIndex index of the page.
-     * @return a PDRectangle representing the page dimensions, or null if unsuccessful.
+     * @return a PDRectangle representing the page dimensions, or null if the document has no such page.
      */
     public static PDRectangle getPageDimensions(String filePath, int pageIndex) {
         try (PDDocument document = PDDocument.load(new File(filePath))) {
@@ -496,7 +508,7 @@ public class PDFHelper {
         } catch (IOException e) {
             Reporter.log("Failed to get page dimensions: ", LogLevel.ERROR, filePath);
             Reporter.log("Root Cause: ", LogLevel.ERROR, e.getMessage() != null ? e.getMessage() : "Unknown error");
-            return null;
+            throw FileHelperException.of("Failed to get page dimensions: " + filePath, e);
         }
     }
 
@@ -516,6 +528,7 @@ public class PDFHelper {
         } catch (IOException e) {
             Reporter.log("Failed to flatten form fields: ", LogLevel.ERROR, outputPath);
             Reporter.log("Root Cause: ", LogLevel.ERROR, e.getMessage() != null ? e.getMessage() : "Unknown error");
+            throw FileHelperException.of("Failed to flatten form fields: " + outputPath, e);
         }
     }
 
@@ -533,6 +546,7 @@ public class PDFHelper {
         } catch (IOException e) {
             Reporter.log("Failed to compress PDF: ", LogLevel.ERROR, outputPath);
             Reporter.log("Root Cause: ", LogLevel.ERROR, e.getMessage() != null ? e.getMessage() : "Unknown error");
+            throw FileHelperException.of("Failed to compress PDF: " + outputPath, e);
         }
     }
 }

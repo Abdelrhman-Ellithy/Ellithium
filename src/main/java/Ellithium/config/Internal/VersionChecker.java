@@ -1,11 +1,14 @@
 package Ellithium.config.Internal;
 
 import Ellithium.Utilities.generators.TestDataGenerator;
+import Ellithium.Utilities.helpers.FileHelperException;
 import Ellithium.Utilities.helpers.JsonHelper;
 import Ellithium.config.management.ConfigContext;
 import Ellithium.core.logging.Logger;
 import io.restassured.http.ContentType;
 import io.restassured.path.json.JsonPath;
+
+import java.io.File;
 
 import static Ellithium.core.reporting.internal.Colors.*;
 import static io.restassured.RestAssured.given;
@@ -50,12 +53,25 @@ public class VersionChecker {
         }
     }
 
+    /** The day of the last check, or null if there is no readable file yet: that must never stop the start of the framework. */
+    static String lastRunDate(String path) {
+        try {
+            return new File(path).exists() ? JsonHelper.getJsonKeyValue(path, "LastRunDate") : null;
+        } catch (FileHelperException e) {
+            return null;
+        }
+    }
+
     public static void solveVersion(){
         String path= ConfigContext.getCheckerFilePath();
         String Date= TestDataGenerator.getDayDateStamp();
-        String currentDate=JsonHelper.getJsonKeyValue(path,"LastRunDate");
+        String currentDate=lastRunDate(path);
         if(currentDate==null||!(currentDate.equalsIgnoreCase(Date))) {
-            JsonHelper.setJsonKeyValue(path,"LastRunDate",Date);
+            try {
+                JsonHelper.setJsonKeyValue(path,"LastRunDate",Date);
+            } catch (FileHelperException e) {
+                // logged by the helper; the version is checked again in the next run
+            }
             try {
                 String latestVersion=getLatestVersion();
                 if (latestVersion == null) latestVersion = getLatestVersion();

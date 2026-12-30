@@ -26,7 +26,7 @@ public class TextHelper {
         File textFile = new File(filePath);
         if (!textFile.exists()) {
             Reporter.log("Text file does not exist: ", LogLevel.ERROR, filePath);
-            return lines;
+            throw new FileHelperException("Text file does not exist: " + filePath);
         }
         Reporter.log("Attempting to read text file: ", LogLevel.INFO_BLUE, filePath);
         synchronized (getFileLock(filePath)) {
@@ -39,9 +39,11 @@ public class TextHelper {
             } catch (FileNotFoundException e) {
                 Reporter.log("Failed to find text file: ", LogLevel.ERROR, filePath);
                 Reporter.log("Root Cause: ", LogLevel.ERROR, e.getMessage());
+                throw FileHelperException.of("Failed to find text file: " + filePath, e);
             } catch (IOException e) {
                 Reporter.log("Failed to read text file: ", LogLevel.ERROR, filePath);
                 Reporter.log("Root Cause: ", LogLevel.ERROR, e.getMessage());
+                throw FileHelperException.of("Failed to read text file: " + filePath, e);
             }
         }
         return lines;
@@ -72,12 +74,16 @@ public class TextHelper {
         synchronized (getFileLock(filePath)) {
             if (!textFile.exists()) {
                 try {
+                    if (textFile.getParentFile() != null && !textFile.getParentFile().exists()) {
+                        textFile.getParentFile().mkdirs();
+                    }
                     if (textFile.createNewFile()) {
                         Reporter.log("Created new text file: ", LogLevel.INFO_GREEN, filePath);
                     }
                 } catch (IOException e) {
                     Reporter.log("Failed to create text file: ", LogLevel.ERROR, filePath);
                     Reporter.log("Root Cause: ", LogLevel.ERROR, e.getMessage());
+                    throw FileHelperException.of("Failed to create text file: " + filePath, e);
                 }
             }
             try (BufferedWriter writer = new BufferedWriter(new FileWriter(textFile, StandardCharsets.UTF_8))) {
@@ -89,6 +95,7 @@ public class TextHelper {
             } catch (IOException e) {
                 Reporter.log("Failed to write to text file: ", LogLevel.ERROR, filePath);
                 Reporter.log("Root Cause: ", LogLevel.ERROR, e.getMessage());
+                throw FileHelperException.of("Failed to write to text file: " + filePath, e);
             }
         }
     }
@@ -109,6 +116,7 @@ public class TextHelper {
             } catch (IOException e) {
                 Reporter.log("Failed to append to text file: ", LogLevel.ERROR, filePath);
                 Reporter.log("Root Cause: ", LogLevel.ERROR, e.getMessage());
+                throw FileHelperException.of("Failed to append to text file: " + filePath, e);
             }
         }
     }
@@ -118,7 +126,7 @@ public class TextHelper {
 
         if (!textFile.exists()) {
             Reporter.log("Text file does not exist: ", LogLevel.ERROR, filePath);
-            return null;
+            throw new FileHelperException("Text file does not exist: " + filePath);
         }
 
         Reporter.log("Searching for keyword in text file: ", LogLevel.INFO_BLUE, filePath);
@@ -135,6 +143,7 @@ public class TextHelper {
             } catch (IOException e) {
                 Reporter.log("Failed to search text file: ", LogLevel.ERROR, filePath);
                 Reporter.log("Root Cause: ", LogLevel.ERROR, e.getCause() != null ? e.getCause().toString() : e.getMessage());
+                throw FileHelperException.of("Failed to search text file: " + filePath, e);
             }
         }
         Reporter.log("No line with keyword found in text file: ", LogLevel.INFO_YELLOW, filePath);
@@ -159,6 +168,7 @@ public class TextHelper {
             } catch (IOException e) {
                 Reporter.log("Failed to delete line from text file: ", LogLevel.ERROR, filePath);
                 Reporter.log("Root Cause: ", LogLevel.ERROR, e.getCause() != null ? e.getCause().toString() : e.getMessage());
+                throw FileHelperException.of("Failed to delete line from text file: " + filePath, e);
             }
         }
     }
@@ -168,7 +178,7 @@ public class TextHelper {
 
         if (!textFile.exists()) {
             Reporter.log("Text file does not exist: ", LogLevel.ERROR, filePath);
-            return null;
+            throw new FileHelperException("Text file does not exist: " + filePath);
         }
 
         Reporter.log("Attempting to read entire text file as a String: ", LogLevel.INFO_BLUE, filePath);
@@ -179,7 +189,7 @@ public class TextHelper {
             } catch (IOException e) {
                 Reporter.log("Failed to read text file as a String: ", LogLevel.ERROR, filePath);
                 Reporter.log("Root Cause: ", LogLevel.ERROR, e.getMessage());
-                return null;
+                throw FileHelperException.of("Failed to read text file as a String: " + filePath, e);
             }
         }
     }
@@ -214,6 +224,7 @@ public class TextHelper {
             } catch (IOException e) {
                 Reporter.log("Failed to write String to text file: ", LogLevel.ERROR, filePath);
                 Reporter.log("Root Cause: ", LogLevel.ERROR, e.getMessage());
+                throw FileHelperException.of("Failed to write String to text file: " + filePath, e);
             }
         }
     }
@@ -238,6 +249,7 @@ public class TextHelper {
             } catch (IOException e) {
                 Reporter.log("Failed to delete lines containing keyword in text file: ", LogLevel.ERROR, filePath);
                 Reporter.log("Root Cause: ", LogLevel.ERROR, e.getCause() != null ? e.getCause().toString() : e.getMessage());
+                throw FileHelperException.of("Failed to delete lines containing keyword in text file: " + filePath, e);
             }
         }
     }
@@ -248,7 +260,7 @@ public class TextHelper {
 
         if (!textFile.exists()) {
             Reporter.log("Text file does not exist: ", LogLevel.ERROR, filePath);
-            return false;
+            throw new FileHelperException("Text file does not exist: " + filePath);
         }
 
         Reporter.log("Checking if text file contains keyword: ", LogLevel.INFO_BLUE, filePath);
@@ -264,6 +276,7 @@ public class TextHelper {
         } catch (IOException e) {
             Reporter.log("Failed to check keyword in text file: ", LogLevel.ERROR, filePath);
             Reporter.log("Root Cause: ", LogLevel.ERROR, e.getCause() != null ? e.getCause().toString() : e.getMessage());
+            throw FileHelperException.of("Failed to check keyword in text file: " + filePath, e);
         }
         Reporter.log("Keyword not found in text file: " + keyword, LogLevel.INFO_YELLOW, filePath);
         return false;
@@ -290,6 +303,7 @@ public class TextHelper {
         } catch (IOException e) {
             Reporter.log("Failed to replace line in text file: ", LogLevel.ERROR, filePath);
             Reporter.log("Root Cause: ", LogLevel.ERROR, e.getCause() != null ? e.getCause().toString() : e.getMessage());
+            throw FileHelperException.of("Failed to replace line in text file: " + filePath, e);
         }
     }
 
@@ -304,7 +318,7 @@ public class TextHelper {
 
         if (!textFile.exists()) {
             Reporter.log("Text file does not exist: ", LogLevel.ERROR, filePath);
-            return 0;
+            throw new FileHelperException("Text file does not exist: " + filePath);
         }
 
         try (BufferedReader reader = new BufferedReader(new FileReader(textFile, StandardCharsets.UTF_8))) {
@@ -316,7 +330,7 @@ public class TextHelper {
         } catch (IOException e) {
             Reporter.log("Failed to count lines in file: ", LogLevel.ERROR, filePath);
             Reporter.log("Root Cause: ", LogLevel.ERROR, e.getCause() != null ? e.getCause().toString() : e.getMessage());
-            return 0;
+            throw FileHelperException.of("Failed to count lines in file: " + filePath, e);
         }
     }
 
@@ -330,7 +344,7 @@ public class TextHelper {
 
         if (!textFile.exists()) {
             Reporter.log("Text file does not exist: ", LogLevel.ERROR, filePath);
-            return false;
+            throw new FileHelperException("Text file does not exist: " + filePath);
         }
 
         try (BufferedReader reader = new BufferedReader(new FileReader(textFile, StandardCharsets.UTF_8))) {
@@ -342,7 +356,7 @@ public class TextHelper {
         } catch (IOException e) {
             Reporter.log("Failed to check file emptiness: ", LogLevel.ERROR, filePath);
             Reporter.log("Root Cause: ", LogLevel.ERROR, e.getCause() != null ? e.getCause().toString() : e.getMessage());
-            return false;
+            throw FileHelperException.of("Failed to check file emptiness: " + filePath, e);
         }
     }
 
@@ -356,7 +370,7 @@ public class TextHelper {
 
         if (!textFile.exists()) {
             Reporter.log("Text file does not exist: ", LogLevel.ERROR, filePath);
-            return;
+            throw new FileHelperException("Text file does not exist: " + filePath);
         }
 
         try {
@@ -367,6 +381,7 @@ public class TextHelper {
         } catch (IOException e) {
             Reporter.log("Failed to replace content in file: ", LogLevel.ERROR, filePath);
             Reporter.log("Root Cause: ", LogLevel.ERROR, e.getCause() != null ? e.getCause().toString() : e.getMessage());
+            throw FileHelperException.of("Failed to replace content in file: " + filePath, e);
         }
     }
 
@@ -377,7 +392,7 @@ public class TextHelper {
 
         if (!textFile.exists()) {
             Reporter.log("Text file does not exist: ", LogLevel.ERROR, filePath);
-            return matches;
+            throw new FileHelperException("Text file does not exist: " + filePath);
         }
 
         try (BufferedReader reader = new BufferedReader(new FileReader(textFile, StandardCharsets.UTF_8))) {
@@ -392,7 +407,7 @@ public class TextHelper {
         } catch (IOException e) {
             Reporter.log("Failed to search for keyword in file: ", LogLevel.ERROR, filePath);
             Reporter.log("Root Cause: ", LogLevel.ERROR, e.getCause() != null ? e.getCause().toString() : e.getMessage());
-            return matches;
+            throw FileHelperException.of("Failed to search for keyword in file: " + filePath, e);
         }
     }
 
@@ -407,7 +422,7 @@ public class TextHelper {
 
         if (!sourceFile.exists()) {
             Reporter.log("Source file does not exist: ", LogLevel.ERROR, sourcePath);
-            return;
+            throw new FileHelperException("Source file does not exist: " + sourcePath);
         }
 
         try (BufferedReader reader = new BufferedReader(new FileReader(sourceFile, StandardCharsets.UTF_8));
@@ -422,6 +437,7 @@ public class TextHelper {
         } catch (IOException e) {
             Reporter.log("Failed to copy file to: ", LogLevel.ERROR, destPath);
             Reporter.log("Root Cause: ", LogLevel.ERROR, e.getCause() != null ? e.getCause().toString() : e.getMessage());
+            throw FileHelperException.of("Failed to copy file to: " + destPath, e);
         }
     }
 
@@ -436,7 +452,7 @@ public class TextHelper {
 
         if (!firstFile.exists() || !secondFile.exists()) {
             Reporter.log("One or both files missing", LogLevel.ERROR);
-            return false;
+            throw new FileHelperException("One or both files missing: " + firstPath + ", " + secondPath);
         }
 
         try (BufferedReader reader1 = new BufferedReader(new FileReader(firstFile, StandardCharsets.UTF_8));
@@ -461,7 +477,7 @@ public class TextHelper {
         } catch (IOException e) {
             Reporter.log("Failed to compare files", LogLevel.ERROR);
             Reporter.log("Root Cause: ", LogLevel.ERROR, e.getCause() != null ? e.getCause().toString() : e.getMessage());
-            return false;
+            throw FileHelperException.of("Failed to compare files: " + firstPath + ", " + secondPath, e);
         }
     }
 
@@ -472,7 +488,7 @@ public class TextHelper {
 
         if (!textFile.exists()) {
             Reporter.log("Text file does not exist: ", LogLevel.ERROR, filePath);
-            return lineNumbers;
+            throw new FileHelperException("Text file does not exist: " + filePath);
         }
 
         try (BufferedReader reader = new BufferedReader(new FileReader(textFile, StandardCharsets.UTF_8))) {
@@ -489,7 +505,7 @@ public class TextHelper {
         } catch (IOException e) {
             Reporter.log("Failed to find line numbers in file: ", LogLevel.ERROR, filePath);
             Reporter.log("Root Cause: ", LogLevel.ERROR, e.getCause() != null ? e.getCause().toString() : e.getMessage());
-            return lineNumbers;
+            throw FileHelperException.of("Failed to find line numbers in file: " + filePath, e);
         }
     }
 
@@ -511,6 +527,7 @@ public class TextHelper {
         } catch (Exception e) {
             Reporter.log("Failed to insert line in: ", LogLevel.ERROR, filePath);
             Reporter.log("Root Cause: ", LogLevel.ERROR, e.getCause() != null ? e.getCause().toString() : e.getMessage());
+            throw FileHelperException.of("Failed to insert line in: " + filePath, e);
         }
     }
 
@@ -532,6 +549,7 @@ public class TextHelper {
         } catch (Exception e) {
             Reporter.log("Failed to append line in: ", LogLevel.ERROR, filePath);
             Reporter.log("Root Cause: ", LogLevel.ERROR, e.getCause() != null ? e.getCause().toString() : e.getMessage());
+            throw FileHelperException.of("Failed to append line in: " + filePath, e);
         }
     }
 
@@ -587,6 +605,7 @@ public class TextHelper {
         } catch (Exception e) {
             Reporter.log("Failed to write to line in: ", LogLevel.ERROR, filePath);
             Reporter.log("Root Cause: ", LogLevel.ERROR, e.getCause() != null ? e.getCause().toString() : e.getMessage());
+            throw FileHelperException.of("Failed to write to line in: " + filePath, e);
         }
     }
 
@@ -656,7 +675,7 @@ public class TextHelper {
 
         if (!textFile.exists()) {
             Reporter.log("Text file does not exist: ", LogLevel.ERROR, filePath);
-            return null;
+            throw new FileHelperException("Text file does not exist: " + filePath);
         }
 
         if (lineNumber < 1) {
@@ -682,7 +701,7 @@ public class TextHelper {
         } catch (IOException e) {
             Reporter.log("Failed to read line from file: ", LogLevel.ERROR, filePath);
             Reporter.log("Root Cause: ", LogLevel.ERROR, e.getCause() != null ? e.getCause().toString() : e.getMessage());
-            return null;
+            throw FileHelperException.of("Failed to read line from file: " + filePath, e);
         }
     }
 
@@ -706,6 +725,7 @@ public class TextHelper {
         } catch (IOException e) {
             Reporter.log("Failed to search with regex: ", LogLevel.ERROR, filePath);
             Reporter.log("Root Cause: ", LogLevel.ERROR, e.getCause() != null ? e.getCause().toString() : e.getMessage());
+            throw FileHelperException.of("Failed to search with regex: " + filePath, e);
         }
         return matches;
     }
@@ -749,6 +769,7 @@ public class TextHelper {
         } catch (IOException e) {
             Reporter.log("Failed to analyze word frequency: ", LogLevel.ERROR, filePath);
             Reporter.log("Root Cause: ", LogLevel.ERROR, e.getCause() != null ? e.getCause().toString() : e.getMessage());
+            throw FileHelperException.of("Failed to analyze word frequency: " + filePath, e);
         }
         return frequency;
     }
@@ -765,6 +786,7 @@ public class TextHelper {
         } catch (IOException e) {
             Reporter.log("Failed to write file with encoding: ", LogLevel.ERROR, filePath);
             Reporter.log("Root Cause: ", LogLevel.ERROR, e.getCause() != null ? e.getCause().toString() : e.getMessage());
+            throw FileHelperException.of("Failed to write file with encoding: " + filePath, e);
         }
     }
 
@@ -782,6 +804,7 @@ public class TextHelper {
         } catch (IOException e) {
             Reporter.log("Failed to read file with encoding: ", LogLevel.ERROR, filePath);
             Reporter.log("Root Cause: ", LogLevel.ERROR, e.getMessage()); // Changed from e.getCause().toString()
+            throw FileHelperException.of("Failed to read file with encoding: " + filePath, e);
         }
         return lines;
     }
