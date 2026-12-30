@@ -11,13 +11,13 @@ runs:
   using: "composite"
   steps:
     - name: Set up JDK
-      uses: actions/setup-java@v4
+      uses: actions/setup-java@v6
       with:
         java-version: ${{ inputs.java-version }}
         distribution: 'zulu'
     
     - name: Maven Dependency Cache
-      uses: actions/cache@v4
+      uses: actions/cache@v6
       id: maven-cache
       with:
         path: |
