@@ -54,7 +54,8 @@ public class JarExtractor {
                     File targetFile = new File(targetDirectory, targetPath);
 
                     try {
-                        String canonicalDestPath = targetFile.getCanonicalPath();
+                        // with the separator, so that the folder's own entry counts as inside
+                        String canonicalDestPath = targetFile.getCanonicalPath() + File.separator;
                         if (!canonicalDestPath.startsWith(normalizedTargetPath)) {
                             System.err.println("Security violation - Path traversal attempt detected: " + entry.getName());
                             deleteDirectory(targetDirectory);
