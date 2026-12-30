@@ -12,6 +12,22 @@ public class VersionCheckerTest {
     }
 
     @Test
+    public void testReleaseVersion_isTheTagAndNotTheTitle() {
+        // The numbers of a title are not a version: "3.0.0 ... JDK 25" was read as 3.0.025
+        String titled = "{\"tag_name\":\"3.0.0\",\"name\":\"Ellithium 3.0.0 AI Self-Healing, Codegen & JDK 25 Baseline\"}";
+        Assert.assertEquals(VersionChecker.releaseVersion(titled), "3.0.0");
+        Assert.assertFalse(VersionChecker.isOlderVersion("3.0.0", VersionChecker.releaseVersion(titled)));
+        Assert.assertTrue(VersionChecker.isOlderVersion("2.4.0", VersionChecker.releaseVersion(titled)));
+
+        // A title without a number made every version look old
+        String untitled = "{\"tag_name\":\"2.4.0\",\"name\":\"Release\"}";
+        Assert.assertFalse(VersionChecker.isOlderVersion("2.4.0", VersionChecker.releaseVersion(untitled)));
+
+        // GitHub answers an unknown or rate-limited request with a message and no tag
+        Assert.assertNull(VersionChecker.releaseVersion("{\"message\":\"API rate limit exceeded\"}"));
+    }
+
+    @Test
     public void testIsOlderVersion_semanticComparisons() {
         // Obvious older versions
         Assert.assertTrue(VersionChecker.isOlderVersion("3.2.0", "3.4.0"));
