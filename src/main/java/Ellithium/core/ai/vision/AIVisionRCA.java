@@ -56,7 +56,10 @@ public class AIVisionRCA {
             Reporter.log("Starting AI Vision RCA for failed test...", LogLevel.INFO_BLUE);
             byte[] imageBytes = Files.readAllBytes(screenshot.toPath());
             
-            String promptWithContext = RCA_PROMPT + "\n\nError Context: " + errorMessage;
+            // exception messages can carry typed values, tokens in URLs or credentials: redacted before they leave the machine
+            String promptWithContext = RCA_PROMPT + "\n\nError Context: "
+                    + Ellithium.core.ai.security.PIIBoundary.sanitizeFailureContext(
+                            Ellithium.core.ai.sanitizers.DataScrubber.scrub(errorMessage));
             String rcaResult = provider.askWithVision(promptWithContext, imageBytes);
             
             Reporter.log("AI Vision RCA Result: " + rcaResult, LogLevel.INFO_YELLOW);

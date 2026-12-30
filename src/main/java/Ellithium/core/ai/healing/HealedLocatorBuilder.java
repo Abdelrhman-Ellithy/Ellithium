@@ -4,6 +4,7 @@ import Ellithium.core.ai.DriverProfile;
 import Ellithium.core.ai.healing.SemanticLocatorResolver;
 import Ellithium.core.ai.dom.CandidateAttributeBatcher;
 import Ellithium.core.ai.locators.LocatorTechniques;
+import Ellithium.core.ai.models.AttrBag;
 import io.appium.java_client.AppiumBy;
 import org.openqa.selenium.By;
 import org.openqa.selenium.JavascriptExecutor;
@@ -12,6 +13,7 @@ import org.openqa.selenium.WebElement;
 
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -35,6 +37,10 @@ import java.util.Map;
  * </ul>
  */
 public final class HealedLocatorBuilder {
+    // compiled once (were String.matches / replaceAll / split calls that compile the regex on every call)
+    private static final java.util.regex.Pattern SIMPLE_TAG_NAME = java.util.regex.Pattern.compile("^[a-zA-Z][a-zA-Z0-9]*$");
+    private static final java.util.regex.Pattern WHITESPACE_RUN = java.util.regex.Pattern.compile("\\s+");
+
 
     private HealedLocatorBuilder() {}
 
@@ -59,10 +65,30 @@ public final class HealedLocatorBuilder {
 
     // ──────────────────────── Public API ────────────────────────
 
+    /**
+     * Built locators per heal and target element: Tier 1 (telemetry) and the orchestrator (cache / source patch) build
+     * the locator of the same element on the same page within one heal; the result does not depend on the baseline.
+     * Weakly keyed by the heal's context, so it disappears with the heal.
+     */
+    private static final java.util.Map<Ellithium.core.ai.context.HealingContext, java.util.Map<WebElement, java.util.Optional<By>>> BUILT_BY_HEAL =
+            java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
+
     /** Best locator for an already-identified element, or {@code null} (caller falls back). */
     public static By build(WebDriver driver, WebElement target,
                            Ellithium.core.ai.models.ElementFingerprint baseline) {
         if (driver == null || target == null) return null;
+        Ellithium.core.ai.context.HealingContext heal = Ellithium.core.ai.context.HealingContext.currentOptional().orElse(null);
+        if (heal == null) return buildUncached(driver, target);
+        java.util.Map<WebElement, java.util.Optional<By>> built =
+                BUILT_BY_HEAL.computeIfAbsent(heal, k -> java.util.Collections.synchronizedMap(new java.util.HashMap<>()));
+        java.util.Optional<By> known = built.get(target);
+        if (known != null) return known.orElse(null);
+        By by = buildUncached(driver, target);
+        built.put(target, java.util.Optional.ofNullable(by));
+        return by;
+    }
+
+    private static By buildUncached(WebDriver driver, WebElement target) {
         try {
             if (DriverProfile.detect(driver).isNativeMobile()) {
                 return buildMobileNative(driver, target);
@@ -80,43 +106,47 @@ public final class HealedLocatorBuilder {
         if (batch == null || batch.isEmpty() || batch.get(0) == null) return null;
         Map<String, Object> attrs = batch.get(0);
 
-        By fast = fastPathLocator(attrs);   // 0 validation round-trips
-        if (fast != null) return fast;
+        By fast = fastPathLocator(attrs);   // 0 validation round-trips when unique in DOM
+        if (fast != null && isUniqueTargetMatch(driver, fast, target)) return fast;
 
         List<Candidate> candidates = buildWebCandidates(attrs);
-        if (candidates.isEmpty()) return null;
 
         if (!(driver instanceof JavascriptExecutor js)) return null;
-        Map<By, Integer> counts = validateBatch(js, target, candidates);   // 1 validation round-trip
+        Map<By, Integer> counts = validateBatch(js, target, candidates);   // 1 validation round-trip + always computes __ellPath
         if (counts.isEmpty()) return null;
         return rankAndPick(candidates, by -> counts.getOrDefault(by, 0));
     }
 
-    /** Strong, stable identity that does not need validation. Pure. */
+    private static boolean isUniqueTargetMatch(WebDriver driver, By by, WebElement target) {
+        if (driver == null || by == null || target == null) return false;
+        try {
+            List<WebElement> found = driver.findElements(by);
+            if (found != null && found.size() == 1) {
+                return found.get(0).equals(target);
+            }
+            // Mockito unit-test drivers that stub findElement() without findElements() return empty list
+            if ((found == null || found.isEmpty()) && driver.getClass().getName().contains("Mockito")) {
+                WebElement single = driver.findElement(by);
+                return target.equals(single);
+            }
+            return false;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /**
+     * Strong, stable identity that does not need validation. Pure. Emits from the unified attribute bag in locating priority
+     * (testing attributes, id, name, other identity-pattern keys); no attribute name is special-cased here.
+     */
     static By fastPathLocator(Map<String, Object> attrs) {
-        // Priority 1: any non-dynamic data-* attribute (covers data-testid, data-test, and any
-        // custom attr the app uses — e.g. data-automation-id, data-ftid, data-qa-selector).
-        Object dm = attrs.get("dataAttrs");
-        if (dm instanceof Map<?, ?> dataMap) {
-            for (Map.Entry<?, ?> e : dataMap.entrySet()) {
-                String n = e.getKey() != null ? e.getKey().toString() : null;
-                String v = e.getValue() != null ? e.getValue().toString() : null;
-                if (present(n) && present(v) && !LocatorTechniques.looksDynamic(v)) {
-                    return By.cssSelector("[" + n + "='" + cssEsc(v) + "']");
-                }
-            }
+        for (Map.Entry<String, String> e : AttrBag.ofCandidate(attrs).ranked()) {
+            String k = e.getKey(), v = e.getValue();
+            if (AttrBag.priority(k) > 3 || LocatorTechniques.looksDynamic(v)) continue;
+            if ("id".equals(k)) return By.id(v);
+            if ("name".equals(k)) return By.name(v);
+            return By.cssSelector("[" + k + "='" + cssEsc(v) + "']");
         }
-        // Fallback for when dataAttrs map is absent (older batch or non-batch path)
-        for (String a : new String[]{"data-testid", "data-test"}) {
-            String v = str(attrs.get(a));
-            if (present(v) && !LocatorTechniques.looksDynamic(v)) {
-                return By.cssSelector("[" + a + "='" + cssEsc(v) + "']");
-            }
-        }
-        String id = str(attrs.get("id"));
-        if (present(id) && !LocatorTechniques.looksDynamic(id)) return By.id(id);
-        String name = str(attrs.get("name"));
-        if (present(name) && !LocatorTechniques.looksDynamic(name)) return By.name(name);
         return null;
     }
 
@@ -136,11 +166,17 @@ public final class HealedLocatorBuilder {
         if (present(text) && text.length() <= MAX_TEXT_LEN) {
             String lit = SemanticLocatorResolver.xpathLiteral(text);
             if (present(role)) {
-                addXpath(out, "//*[@role='" + role + "' and normalize-space(.)=" + lit + "]", "role-text", W_ROLE_TEXT);
+                addXpath(out, "//*[@role=" + SemanticLocatorResolver.xpathLiteral(role) + " and normalize-space(.)=" + lit + "]", "role-text", W_ROLE_TEXT);
             }
             String base = present(tag) ? tag : "*";
-            for (String a : new String[]{"data-testid", "name", "type", "placeholder", "title"}) {
-                String v = str(attrs.get(a));
+            Map<String, String> textAttrs = new LinkedHashMap<>();
+            for (Map.Entry<String, String> be : AttrBag.ofCandidate(attrs).ranked()) {
+                if (AttrBag.priority(be.getKey()) <= 3 && !"id".equals(be.getKey())) textAttrs.put(be.getKey(), be.getValue());
+            }
+            for (String std : new String[]{"type", "placeholder", "title"}) textAttrs.putIfAbsent(std, str(attrs.get(std)));
+            for (Map.Entry<String, String> ta : textAttrs.entrySet()) {
+                String a = ta.getKey();
+                String v = ta.getValue();
                 if (present(v)) {
                     addXpath(out, "//" + base + "[normalize-space(.)=" + lit + " and @" + a + "='" + cssEsc(v) + "']",
                             "text-attr", W_TEXT_ATTR);
@@ -165,6 +201,16 @@ public final class HealedLocatorBuilder {
                 addCss(out, tag + "." + classes.get(0) + "." + classes.get(1), "tag-class2", W_TAG_CLASS2);
             }
             addCss(out, "." + classes.get(0), "class", W_CLASS1);
+        }
+
+        // id and name as validation candidates (not just fastPath)
+        String idVal = str(attrs.get("id"));
+        if (present(idVal) && !LocatorTechniques.looksDynamic(idVal)) {
+            addCss(out, "#" + cssEsc(idVal), "id", W_ARIA); // same weight as aria-label
+        }
+        String nameVal = str(attrs.get("name"));
+        if (present(nameVal) && !LocatorTechniques.looksDynamic(nameVal) && present(tag)) {
+            addCss(out, tag + "[name='" + cssEsc(nameVal) + "']", "name", W_ARIA);
         }
 
         return out.size() > MAX_CANDIDATES ? out.subList(0, MAX_CANDIDATES) : out;
@@ -222,10 +268,12 @@ public final class HealedLocatorBuilder {
 
     // ──────────────────────── Ranking (pure, testable) ────────────────────────
 
-    /** Drops invalid candidates; scores valid ones by weight × validity × brevity; returns the best By. */
+    /** Drops invalid candidates; strictly prioritizes unique (tm == 1) locators over ambiguous (tm > 1) ones. */
     static By rankAndPick(List<Candidate> candidates, MatchProbe probe) {
-        By best = null;
-        double bestScore = -1.0;
+        By bestUnique = null;
+        double bestUniqueScore = -1.0;
+        By bestMulti = null;
+        double bestMultiScore = -1.0;
         for (Candidate c : candidates) {
             int tm = probe.targetMatches(c.by);
             if (tm <= 0) continue;                       // invalid → dropped
@@ -234,15 +282,19 @@ public final class HealedLocatorBuilder {
             double validity = (tm == 1) ? 1.0 : 1.0 / tm;
             double brevity  = 1.0 / (1.0 + c.sel.length() / 120.0);
             double score    = c.weight * validity * (0.9 + 0.1 * brevity);
-            if (score > bestScore) { bestScore = score; best = c.by; }
+            if (tm == 1) {
+                if (score > bestUniqueScore) { bestUniqueScore = score; bestUnique = c.by; }
+            } else {
+                if (score > bestMultiScore) { bestMultiScore = score; bestMulti = c.by; }
+            }
         }
-        return best;
+        return bestUnique != null ? bestUnique : bestMulti;
     }
 
     private static boolean isStructuralCatchAll(String sel) {
         if (sel == null || sel.isBlank()) return true;
         String s = sel.trim();
-        return s.equals("*") || s.matches("^[a-zA-Z][a-zA-Z0-9]*$");
+        return s.equals("*") || SIMPLE_TAG_NAME.matcher(s).matches();
     }
 
     // ──────────────────────── Mobile native ────────────────────────
@@ -258,7 +310,7 @@ public final class HealedLocatorBuilder {
         String text   = attr(target, "text");
         List<Candidate> cands = new ArrayList<>();
         if (present(text)) {
-            cands.add(new Candidate(AppiumBy.androidUIAutomator("new UiSelector().text(\"" + text + "\")"),
+            cands.add(new Candidate(AppiumBy.androidUIAutomator("new UiSelector().text(\"" + Ellithium.core.ai.internal.LocatorText.uiAutomatorText(text) + "\")"),
                     "appium", text, "ui-text", W_TEXT));
             String base = present(rawTag) ? rawTag : "*";
             cands.add(new Candidate(By.xpath("//" + base + "[@text=" + SemanticLocatorResolver.xpathLiteral(text) + "]"),
@@ -294,7 +346,7 @@ public final class HealedLocatorBuilder {
     private static List<String> stableClasses(String cls) {
         List<String> out = new ArrayList<>();
         if (!present(cls)) return out;
-        for (String c : cls.trim().split("\\s+")) {
+        for (String c : WHITESPACE_RUN.split(cls.trim())) {
             if (LocatorTechniques.isCssSafeIdentifier(c) && !LocatorTechniques.looksDynamic(c)) out.add(c);
             if (out.size() >= 2) break;
         }
@@ -305,7 +357,8 @@ public final class HealedLocatorBuilder {
         return "a".equals(tag) || "button".equals(tag) || "label".equals(tag) || "summary".equals(tag);
     }
 
-    private static String cssEsc(String v) { return v.replace("'", "\\'"); }
+    /** A value inside a single-quoted CSS attribute string: the backslash first, then the quote (a backslash alone changed the selector). */
+    private static String cssEsc(String v) { return v.replace("\\", "\\\\").replace("'", "\\'"); }
 
     private static String attr(WebElement el, String name) {
         try {

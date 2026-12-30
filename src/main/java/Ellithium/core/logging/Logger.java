@@ -192,7 +192,7 @@ public class Logger {
         if (testName != null) {
             testLogsMap.remove(testName);
         }
-        threadLogs.get().clear();
+        threadLogs.remove();   // no empty buffer left behind on a pooled thread
     }
 
     private static void logToCurrentExecution(LogLevel level, String message) {

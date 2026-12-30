@@ -1,6 +1,7 @@
 package Ellithium.Utilities.interactions;
 
 import org.openqa.selenium.By;
+import org.openqa.selenium.WebElement;
 import org.openqa.selenium.Keys;
 import org.openqa.selenium.TimeoutException;
 import org.testng.Assert;
@@ -69,7 +70,9 @@ public class ElementActionsArenaTest extends ArenaBaseTest {
     @Test(groups = "arena")
     public void sendData_textarea_multilineInput() {
         String multiLine = "Line1\nLine2\nLine3";
-        elementActions.sendData(By.id("textarea-field"), multiLine, SHORT, POLL);
+        // renamed textarea, no baseline: abstain or exactly the textarea, never another field
+        assertNeverAWrongElement(By.id("textarea-field"), "sendData", By.id("textarea-input"));
+        elementActions.sendData(By.id("textarea-input"), multiLine, SHORT, POLL);
         String value = elementActions.getPropertyValue(By.id("textarea-input"), "value", SHORT, POLL);
         Assert.assertTrue(value.contains("Line1") && value.contains("Line3"),
                 "Textarea must contain all lines; got: " + value);
@@ -138,7 +141,9 @@ public class ElementActionsArenaTest extends ArenaBaseTest {
 
     @Test(groups = "arena")
     public void clickOnElement_clicksRadioButton_selectsIt() {
-        elementActions.clickOnElement(By.id("radio-option-firefox"), SHORT, POLL);
+        // renamed radio, no baseline: the cold gate may abstain (score below its calibrated floor) but never picks another radio
+        assertNeverAWrongElement(By.id("radio-option-firefox"), "clickOnElement", By.id("radio-firefox"));
+        elementActions.clickOnElement(By.id("radio-firefox"), SHORT, POLL);
         Assert.assertTrue(elementActions.isElementSelected(By.id("radio-firefox"), SHORT, POLL),
                 "Radio B must be selected after clickOnElement");
         Assert.assertFalse(elementActions.isElementSelected(By.id("radio-chrome"), SHORT, POLL),
@@ -149,7 +154,9 @@ public class ElementActionsArenaTest extends ArenaBaseTest {
     public void clickOnElement_onSubmitButton_triggersFormAction() {
         elementActions.sendData(By.id("form-name"),  "Arena",        SHORT, POLL);
         elementActions.sendData(By.id("form-email"), "a@arena.test", SHORT, POLL);
-        elementActions.clickOnElement(By.id("submit-form-button"), SHORT, POLL);
+        // a bare renamed id with no call-site context may abstain at cold start; it must never resolve to a different element
+        assertNeverAWrongElement(By.id("submit-form-button"), "clickOnElement", By.id("form-submit-btn"));
+        elementActions.clickOnElement(By.id("form-submit-btn"), SHORT, POLL);
         waitActions.waitForElementToBeVisible(By.id("form-result"), SHORT, POLL);
         String result = elementActions.getText(By.id("form-result"), SHORT, POLL);
         Assert.assertTrue(result.contains("Arena") || result.contains("✅"),
@@ -185,8 +192,9 @@ public class ElementActionsArenaTest extends ArenaBaseTest {
 
     @Test(groups = "arena")
     public void getText_returnsElementInnerText() {
-        // page-title is a static heading
-        String text = elementActions.getText(By.id("main-page-title"), SHORT, POLL);
+        // page-title is a static heading; a bare renamed id with no call-site context may abstain, never resolve elsewhere
+        assertNeverAWrongElement(By.id("main-page-title"), "getText", By.cssSelector("h1.page-title"));
+        String text = elementActions.getText(By.cssSelector("h1.page-title"), SHORT, POLL);
         Assert.assertFalse(text.isEmpty(), "getText must return non-empty heading text");
         Assert.assertTrue(text.length() > 3, "Heading text must have meaningful content");
     }
@@ -591,5 +599,16 @@ public class ElementActionsArenaTest extends ArenaBaseTest {
         Assert.assertTrue(
                 elementActions.isTextContains(By.id("polling-counter"), "DONE", SHORT, POLL),
                 "isTextContains must detect 'DONE' in polling-counter after counter completes");
+    }
+
+    /** Cold start on a renamed locator: either a safe abstention (NoSuchElementException) or exactly the real element, never another one. */
+    private void assertNeverAWrongElement(By broken, String action, By real) {
+        WebElement truth = driver.findElement(real);
+        try {
+            WebElement healed = elementActions.findWebElement(broken, action);
+            Assert.assertEquals(healed, truth, broken + " healed onto a different element");
+        } catch (org.openqa.selenium.NoSuchElementException abstained) {
+            // safe abstention: the bare locator carries no context that identifies the element
+        }
     }
 }

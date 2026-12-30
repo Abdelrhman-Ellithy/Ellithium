@@ -91,7 +91,15 @@ public class WaitActionsArenaTest extends ArenaBaseTest {
      */
     @Test(groups = "arena")
     public void waitForTextToBePresentInElement_counterReachesDone() {
-        elementActions.clickOnElement(By.id("begin-counter-timer"), SHORT, POLL);
+        // the broken id names "begin", the page offers "start" AND "reset" siblings: a cold heal may only land on the start button,
+        // and abstaining (the engine cannot tell begin = start from begin != reset) is equally correct; the wait below is the subject
+        try {
+            elementActions.clickOnElement(By.id("begin-counter-timer"), SHORT, POLL);
+        } catch (org.openqa.selenium.NoSuchElementException abstained) {
+            elementActions.clickOnElement(By.id("start-counter-btn"), SHORT, POLL);
+        }
+        Assert.assertNotEquals(elementActions.getText(By.id("polling-counter"), SHORT, POLL).trim(), "IDLE",
+                "the counter started: no heal landed on the reset sibling");
         WebElement counter = waitActions.waitForTextToBePresentInElement(
                 By.id("polling-counter"), "DONE", LONG, POLL);
         Assert.assertNotNull(counter);

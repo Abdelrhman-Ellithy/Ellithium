@@ -38,6 +38,9 @@ public final class Tier2EnsembleHealer implements HealingTier {
                 }
                 return outcome;
             }
+            // the ensemble already ranked the resolver's strategy and mutation hits through its calibrated gate (the Bayes / tree gate with
+            // a baseline, every cold-start safeguard without one): its abstention is final and is never re-decided by a looser rule
+            return null;
         }
         return SemanticLocatorResolver.trySemanticHealOutcome(request.driver(),
                 request.callerMethod(), request.fieldName(),

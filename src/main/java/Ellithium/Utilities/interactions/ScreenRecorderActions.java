@@ -653,6 +653,16 @@ public class ScreenRecorderActions<T extends WebDriver> extends BaseActions<T> {
         final java.util.concurrent.atomic.AtomicReference<byte[]> prevBytesRef = lastRawBytes;
         final java.util.concurrent.atomic.AtomicLong lastTimeRef = lastCaptureTimestamp;
 
+        // resolved once per recording (was a scan of every Page method on every frame, ~10 frames per second)
+        Method ackLookup = null;
+        for (Method m : pageClass.getMethods()) {
+            if ("screencastFrameAck".equals(m.getName()) && java.lang.reflect.Modifier.isStatic(m.getModifiers())
+                    && m.getParameterCount() == 1) {
+                ackLookup = m;
+                break;
+            }
+        }
+        final Method ackMethod = ackLookup;
         devTools.addListener((org.openqa.selenium.devtools.Event<?>) screencastFrameEvent, frameData -> {
             if (recordingFlag.get()) {
                 try {
@@ -660,14 +670,6 @@ public class ScreenRecorderActions<T extends WebDriver> extends BaseActions<T> {
                     Method getSessionIdMethod = frameData.getClass().getMethod("getSessionId");
                     Integer sessionId = (Integer) getSessionIdMethod.invoke(frameData);
 
-                    Method ackMethod = null;
-                    for (Method m : pageClass.getMethods()) {
-                        if ("screencastFrameAck".equals(m.getName()) && java.lang.reflect.Modifier.isStatic(m.getModifiers())
-                                && m.getParameterCount() == 1) {
-                            ackMethod = m;
-                            break;
-                        }
-                    }
                     if (ackMethod != null) {
                         Object ackCommand = ackMethod.invoke(null, sessionId);
                         devTools.send((org.openqa.selenium.devtools.Command<?>) ackCommand);
@@ -1187,13 +1189,16 @@ public class ScreenRecorderActions<T extends WebDriver> extends BaseActions<T> {
      * @param fileName Original file name
      * @return Sanitized file name safe for all operating systems
      */
+    private static final java.util.regex.Pattern FILE_NAME_FORBIDDEN = java.util.regex.Pattern.compile("[\\\\/:*?\"<>|]");
+    private static final java.util.regex.Pattern WHITESPACE_RUN = java.util.regex.Pattern.compile("\\s+");
+    private static final java.util.regex.Pattern UNDERSCORE_RUN = java.util.regex.Pattern.compile("_{2,}");
+
     private String sanitizeFileName(String fileName) {
         if (fileName == null || fileName.isEmpty()) {
             return "recording";
         }
-        return fileName.replaceAll("[\\\\/:*?\"<>|]", "_")
-                      .replaceAll("\\s+", "_")
-                      .replaceAll("_{2,}", "_")
+        return UNDERSCORE_RUN.matcher(WHITESPACE_RUN.matcher(
+                        FILE_NAME_FORBIDDEN.matcher(fileName).replaceAll("_")).replaceAll("_")).replaceAll("_")
                       .trim();
     }
 

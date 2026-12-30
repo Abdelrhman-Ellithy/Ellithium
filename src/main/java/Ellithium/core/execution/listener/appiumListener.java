@@ -61,7 +61,7 @@ public class appiumListener implements MethodCallListener {
             // ── Navigation ────────────────────────────────────────────────────
             case "get", "to" -> {
                 if (args != null && args.length > 0)
-                    Reporter.logSubStep("Navigating to: " + args[0], LogLevel.INFO_BLUE);
+                    Reporter.logSubStep("Navigating to: " + Ellithium.core.ai.security.PIIBoundary.redactUrl(String.valueOf(args[0])), LogLevel.INFO_BLUE);
             }
             case "back"    -> Reporter.logSubStep("Navigating back", LogLevel.INFO_BLUE);
             case "forward" -> Reporter.logSubStep("Navigating forward", LogLevel.INFO_BLUE);

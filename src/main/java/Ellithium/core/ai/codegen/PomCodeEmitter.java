@@ -416,7 +416,7 @@ public final class PomCodeEmitter {
     }
 
     private static String fallbackName(String tag, String action) {
-        String t = tag != null ? tag.toLowerCase() : "el";
+        String t = tag != null ? tag.toLowerCase(java.util.Locale.ROOT) : "el";
         if ("click".equals(action) || "doubleClick".equals(action) || "hover".equals(action)) {
             return switch (t) {
                 case "button" -> "btn";
@@ -441,7 +441,7 @@ public final class PomCodeEmitter {
     private static String identifier(String elementName, String tag, String action) {
         String src = (elementName != null && !elementName.isBlank()) ? elementName
                 : fallbackName(tag, action);
-        String[] words = src.trim().toLowerCase().split("[^a-z0-9]+");
+        String[] words = src.trim().toLowerCase(java.util.Locale.ROOT).split("[^a-z0-9]+");
         StringBuilder sb = new StringBuilder();
         for (String w : words) {
             if (w.isEmpty()) continue;

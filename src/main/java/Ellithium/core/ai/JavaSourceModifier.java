@@ -1,5 +1,7 @@
 package Ellithium.core.ai;
 
+import Ellithium.core.ai.internal.AtomicFiles;
+
 import Ellithium.core.logging.LogLevel;
 import Ellithium.core.reporting.Reporter;
 import com.github.javaparser.StaticJavaParser;
@@ -10,7 +12,6 @@ import com.github.javaparser.ast.expr.MethodCallExpr;
 import com.github.javaparser.ast.expr.StringLiteralExpr;
 
 import java.io.File;
-import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Paths;
@@ -53,6 +54,41 @@ public class JavaSourceModifier {
         return fileLocks.computeIfAbsent(filePath, k -> new ReentrantLock());
     }
 
+    /**
+     * Runs one patch holding the per-file lock of this JVM and a cross-process lock (parallel forks patch the same
+     * page objects); the patch parses the file inside both, so it always edits the latest content. The lock files
+     * live under {@code Test-Output}, never beside the user's sources. If the cross-process lock cannot be taken
+     * (read-only output folder), the patch runs as before with the per-JVM lock only.
+     */
+    private static boolean underFileLocks(String filePath, java.util.function.BooleanSupplier patch) {
+        ReentrantLock lock = getFileLock(filePath);
+        lock.lock();
+        try {
+            java.nio.file.Path lockFile;
+            try {
+                String key = Paths.get(filePath).toAbsolutePath().normalize().toString();
+                lockFile = Paths.get("Test-Output", "source-patch-locks",
+                        Integer.toHexString(key.hashCode()) + "-" + Integer.toHexString(key.length()) + ".lock");
+            } catch (Exception e) {
+                return patch.getAsBoolean();
+            }
+            boolean[] result = new boolean[1];
+            boolean[] ran = new boolean[1];
+            try {
+                AtomicFiles.withFileLock(lockFile, () -> {
+                    ran[0] = true;
+                    result[0] = patch.getAsBoolean();
+                    return null;
+                });
+                return result[0];
+            } catch (IOException e) {
+                return ran[0] ? result[0] : patch.getAsBoolean();
+            }
+        } finally {
+            lock.unlock();
+        }
+    }
+
     /** Clears session state — call from {@code AISelfHealer#resetForSuite()} between suite runs. */
     public static void resetSessionState() {
         gitCheckedFiles.clear();
@@ -74,8 +110,10 @@ public class JavaSourceModifier {
      * @return true if successfully modified and saved, false otherwise
      */
     public static boolean updateLocatorValue(String filePath, String fieldName, String newByString) {
-        ReentrantLock lock = getFileLock(filePath);
-        lock.lock();
+        return underFileLocks(filePath, () -> updateLocatorValueLocked(filePath, fieldName, newByString));
+    }
+
+    private static boolean updateLocatorValueLocked(String filePath, String fieldName, String newByString) {
         try {
             File javaFile = new File(filePath);
             if (!javaFile.exists()) {
@@ -83,52 +121,20 @@ public class JavaSourceModifier {
                 return false;
             }
             if (!prepareForPatch(javaFile)) return false;
-
-            // Parse the Java file into an Abstract Syntax Tree (AST)
-            CompilationUnit cu = StaticJavaParser.parse(javaFile);
-
-            // Find the specific field declaration
-            Optional<VariableDeclarator> fieldOpt = cu.findAll(VariableDeclarator.class).stream()
-                    .filter(v -> v.getNameAsString().equals(fieldName))
-                    .filter(v -> {
-                        String t = v.getType().asString();
-                        return t.equals("By") || t.equals("AppiumBy");
-                    })
-                    .findFirst();
-
-            if (fieldOpt.isPresent()) {
-                VariableDeclarator field = fieldOpt.get();
-
-                // Parse the new expression string
-                Expression newExpression = StaticJavaParser.parseExpression(newByString);
-
-                // Replace the old initialization expression with the new one
-                field.setInitializer(newExpression);
-
-                if (newByString.startsWith("AppiumBy.")) {
-                    cu.addImport("io.appium.java_client.AppiumBy");
-                }
-
-                // Write the updated AST back to the file
-                Files.writeString(Paths.get(filePath), cu.toString());
-                Reporter.log("Successfully healed locator '" + fieldName + "' in file: " + filePath, LogLevel.INFO_GREEN);
-                return true;
-            } else {
+            String patched = patchedField(Files.readString(javaFile.toPath()), fieldName, newByString);
+            if (patched == null) {
                 Reporter.log("Could not find locator field '" + fieldName + "' in file: " + filePath, LogLevel.ERROR);
                 return false;
             }
-
-        } catch (FileNotFoundException e) {
-            Reporter.log("File not found: " + filePath, LogLevel.ERROR);
-            return false;
+            AtomicFiles.writeString(Paths.get(filePath), patched);
+            Reporter.log("Successfully healed locator '" + fieldName + "' in file: " + filePath, LogLevel.INFO_GREEN);
+            return true;
         } catch (IOException e) {
             Reporter.log("Failed to write updated AST to file: " + filePath, LogLevel.ERROR);
             return false;
         } catch (Exception e) {
             Reporter.log("AST parsing error: " + e.getMessage(), LogLevel.ERROR);
             return false;
-        } finally {
-            lock.unlock();
         }
     }
 
@@ -140,8 +146,6 @@ public class JavaSourceModifier {
      * It finds the By.xxx("test") call anywhere in the file by matching the By method name
      * and argument value, then replaces it with the new expression.</p>
      *
-     * <p>This approach is immune to line-number shifts caused by JavaParser reformatting.</p>
-     *
      * @param filePath       Path to the .java file
      * @param oldByMethod    The By method name (e.g., "id", "cssSelector", "tagName", "xpath")
      * @param oldByValue     The old locator value string (e.g., "test", "lpl", "bt")
@@ -149,8 +153,10 @@ public class JavaSourceModifier {
      * @return true if successfully modified and saved, false otherwise
      */
     public static boolean updateLocatorByOldValue(String filePath, String oldByMethod, String oldByValue, String newByString) {
-        ReentrantLock lock = getFileLock(filePath);
-        lock.lock();
+        return underFileLocks(filePath, () -> updateLocatorByOldValueLocked(filePath, oldByMethod, oldByValue, newByString));
+    }
+
+    private static boolean updateLocatorByOldValueLocked(String filePath, String oldByMethod, String oldByValue, String newByString) {
         try {
             File javaFile = new File(filePath);
             if (!javaFile.exists()) {
@@ -158,90 +164,123 @@ public class JavaSourceModifier {
                 return false;
             }
             if (!prepareForPatch(javaFile)) return false;
-
-            CompilationUnit cu = StaticJavaParser.parse(javaFile);
-
-            // Find ALL MethodCallExpr where scope is "By" or "AppiumBy"
-            // and the method name + argument value match the broken locator
-            List<MethodCallExpr> allByCalls = cu.findAll(MethodCallExpr.class);
-
-            List<MethodCallExpr> targets = new java.util.ArrayList<>();
-            for (MethodCallExpr call : allByCalls) {
-                if (!call.getScope().isPresent()) continue;
-
-                String scopeName = call.getScope().get().toString();
-                if (!scopeName.equals("By") && !scopeName.equals("AppiumBy")) continue;
-
-                // Check the method name matches (e.g., "id", "cssSelector", "tagName")
-                if (!call.getNameAsString().equals(oldByMethod)) continue;
-
-                // Check the argument value matches
-                if (call.getArguments().isEmpty()) {
-                    if (oldByValue == null || oldByValue.isEmpty()) {
-                        targets.add(call);
-                    }
-                    continue;
+            InlinePatch r = patchedInline(Files.readString(javaFile.toPath()), oldByMethod, oldByValue, newByString);
+            String oldPattern = "By." + oldByMethod + "(\"" + oldByValue + "\")";
+            if (r.content() == null) {
+                if (r.ambiguousText()) {
+                    Reporter.log("Text fallback skipped: multiple occurrences of " + oldPattern
+                            + " found in " + filePath
+                            + " — cannot safely replace without corrupting other usages", LogLevel.WARN);
+                } else {
+                    Reporter.log("Could not find inline locator By." + oldByMethod + "(\"" + oldByValue
+                            + "\") in file (AST + text fallback both failed): " + filePath, LogLevel.ERROR);
                 }
-
-                Expression arg = call.getArgument(0);
-                if (arg instanceof StringLiteralExpr literal && literal.getValue().equals(oldByValue)) {
-                    targets.add(call);
-                }
-            }
-
-            if (!targets.isEmpty()) {
-                for (MethodCallExpr targetCall : targets) {
-                    targetCall.replace(StaticJavaParser.parseExpression(newByString));
-                }
-
-                if (newByString.startsWith("AppiumBy.")) {
-                    cu.addImport("io.appium.java_client.AppiumBy");
-                }
-
-                Files.writeString(Paths.get(filePath), cu.toString());
-                Reporter.log("Successfully healed " + targets.size() + " inline locator(s) By." + oldByMethod
-                        + "(\"" + oldByValue + "\") → " + newByString + " in file: " + filePath, LogLevel.INFO_GREEN);
-                return true;
-            } else {
-                // AST search failed (can happen after JavaParser reformats the file).
-                // Fallback: direct text-based search and replace on the raw file content.
-                // Only applies when exactly ONE occurrence exists — multiple occurrences risk
-                // corrupting unrelated methods that share the same locator string.
-                String rawContent = Files.readString(Paths.get(filePath));
-                String oldPattern = "By." + oldByMethod + "(\"" + oldByValue + "\")";
-                int firstIdx = rawContent.indexOf(oldPattern);
-                if (firstIdx >= 0) {
-                    int secondIdx = rawContent.indexOf(oldPattern, firstIdx + 1);
-                    if (secondIdx >= 0) {
-                        Reporter.log("Text fallback skipped: multiple occurrences of " + oldPattern
-                                + " found in " + filePath
-                                + " — cannot safely replace without corrupting other usages", LogLevel.WARN);
-                        return false;
-                    }
-                    String updatedContent = rawContent.replace(oldPattern, newByString);
-                    Files.writeString(Paths.get(filePath), updatedContent);
-                    Reporter.log("Successfully healed inline locator (text fallback) " + oldPattern
-                            + " → " + newByString + " in file: " + filePath, LogLevel.INFO_GREEN);
-                    return true;
-                }
-                Reporter.log("Could not find inline locator By." + oldByMethod + "(\"" + oldByValue
-                        + "\") in file (AST + text fallback both failed): " + filePath, LogLevel.ERROR);
                 return false;
             }
-
-        } catch (FileNotFoundException e) {
-            Reporter.log("File not found: " + filePath, LogLevel.ERROR);
-            return false;
+            AtomicFiles.writeString(Paths.get(filePath), r.content());
+            if (r.textFallback()) {
+                Reporter.log("Successfully healed inline locator (text fallback) " + oldPattern
+                        + " → " + newByString + " in file: " + filePath, LogLevel.INFO_GREEN);
+            } else {
+                Reporter.log("Successfully healed " + r.replaced() + " inline locator(s) By." + oldByMethod
+                        + "(\"" + oldByValue + "\") → " + newByString + " in file: " + filePath, LogLevel.INFO_GREEN);
+            }
+            return true;
         } catch (IOException e) {
             Reporter.log("Failed to write updated AST to file: " + filePath, LogLevel.ERROR);
             return false;
         } catch (Exception e) {
             Reporter.log("AST parsing error: " + e.getMessage(), LogLevel.ERROR);
             return false;
-        } finally {
-            lock.unlock();
         }
     }
+
+    /**
+     * The content {@code filePath} would have after the patch, computed exactly as the patch would write it but without writing
+     * anything (no git check, no lock): used to show a reviewable diff. {@code fieldName} selects the field form, otherwise the
+     * inline form by the old {@code By} method and value; null when the patch does not apply.
+     */
+    public static String previewPatch(String filePath, String fieldName, String oldByMethod, String oldByValue, String newByString) {
+        try {
+            String content = Files.readString(Paths.get(filePath));
+            if (fieldName != null) return patchedField(content, fieldName, newByString);
+            if (oldByMethod != null) return patchedInline(content, oldByMethod, oldByValue, newByString).content();
+        } catch (Exception ignored) {
+        }
+        return null;
+    }
+
+    /** Parses with lexical preservation, so printing keeps every untouched character of the user's file. */
+    private static CompilationUnit parsePreserving(String content) {
+        CompilationUnit cu = StaticJavaParser.parse(content);
+        try {
+            com.github.javaparser.printer.lexicalpreservation.LexicalPreservingPrinter.setup(cu);
+        } catch (RuntimeException e) {
+            return StaticJavaParser.parse(content);   // construct the preserving printer cannot handle: plain AST, printed as before
+        }
+        return cu;
+    }
+
+    private static String print(CompilationUnit cu) {
+        try {
+            return com.github.javaparser.printer.lexicalpreservation.LexicalPreservingPrinter.print(cu);
+        } catch (RuntimeException e) {
+            return cu.toString();
+        }
+    }
+
+    /** The content with the {@code By} / {@code AppiumBy} field {@code fieldName} initialised to {@code newByString}; null if absent. */
+    static String patchedField(String content, String fieldName, String newByString) {
+        CompilationUnit cu = parsePreserving(content);
+        Optional<VariableDeclarator> fieldOpt = cu.findAll(VariableDeclarator.class).stream()
+                .filter(v -> v.getNameAsString().equals(fieldName))
+                .filter(v -> {
+                    String t = v.getType().asString();
+                    return t.equals("By") || t.equals("AppiumBy");
+                })
+                .findFirst();
+        if (fieldOpt.isEmpty()) return null;
+        fieldOpt.get().setInitializer(StaticJavaParser.parseExpression(newByString));
+        if (newByString.startsWith("AppiumBy.")) cu.addImport("io.appium.java_client.AppiumBy");
+        return print(cu);
+    }
+
+    /** Result of an inline patch: the new content (null = not applied), how many calls were replaced, and how. */
+    record InlinePatch(String content, int replaced, boolean textFallback, boolean ambiguousText) {}
+
+    /**
+     * Every {@code By.<method>("<value>")} / {@code AppiumBy...} call in the file replaced by {@code newByString}. When the AST finds
+     * none (e.g. a file JavaParser re-printed earlier), a plain text replacement is used, but only for exactly one occurrence.
+     */
+    static InlinePatch patchedInline(String content, String oldByMethod, String oldByValue, String newByString) {
+        CompilationUnit cu = parsePreserving(content);
+        List<MethodCallExpr> targets = new java.util.ArrayList<>();
+        for (MethodCallExpr call : cu.findAll(MethodCallExpr.class)) {
+            if (call.getScope().isEmpty()) continue;
+            String scopeName = call.getScope().get().toString();
+            if (!scopeName.equals("By") && !scopeName.equals("AppiumBy")) continue;
+            if (!call.getNameAsString().equals(oldByMethod)) continue;
+            if (call.getArguments().isEmpty()) {
+                if (oldByValue == null || oldByValue.isEmpty()) targets.add(call);
+                continue;
+            }
+            Expression arg = call.getArgument(0);
+            if (arg instanceof StringLiteralExpr literal && literal.getValue().equals(oldByValue)) targets.add(call);
+        }
+        if (!targets.isEmpty()) {
+            for (MethodCallExpr targetCall : targets) targetCall.replace(StaticJavaParser.parseExpression(newByString));
+            if (newByString.startsWith("AppiumBy.")) cu.addImport("io.appium.java_client.AppiumBy");
+            return new InlinePatch(print(cu), targets.size(), false, false);
+        }
+        String oldPattern = "By." + oldByMethod + "(\"" + oldByValue + "\")";
+        int firstIdx = content.indexOf(oldPattern);
+        if (firstIdx < 0) return new InlinePatch(null, 0, false, false);
+        if (content.indexOf(oldPattern, firstIdx + 1) >= 0) return new InlinePatch(null, 0, false, true);
+        return new InlinePatch(content.replace(oldPattern, newByString), 1, true, false);
+    }
+
+    /** Longest wait for "git status" before a patch is skipped. */
+    static final long GIT_STATUS_TIMEOUT_SECONDS = 10;
 
     private static boolean prepareForPatch(File javaFile) {
         String path = javaFile.getAbsolutePath();
@@ -254,8 +293,22 @@ public class JavaSourceModifier {
                 ProcessBuilder pb = new ProcessBuilder("git", "status", "--porcelain", path);
                 pb.redirectErrorStream(true);
                 Process proc = pb.start();
-                String out = new String(proc.getInputStream().readAllBytes()).trim();
-                proc.waitFor();
+                // bounded: a slow or stuck git (index lock, huge repository) must not hold the suite-end patch step
+                java.util.concurrent.CompletableFuture<String> output = java.util.concurrent.CompletableFuture.supplyAsync(() -> {
+                    try {
+                        return new String(proc.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8).trim();
+                    } catch (IOException e) {
+                        return "";
+                    }
+                }, task -> Thread.ofVirtual().start(task));
+                if (!proc.waitFor(GIT_STATUS_TIMEOUT_SECONDS, java.util.concurrent.TimeUnit.SECONDS)) {
+                    proc.destroyForcibly();
+                    gitCheckedFiles.remove(path);
+                    Reporter.log("AI source-patch skipped: git status did not answer within " + GIT_STATUS_TIMEOUT_SECONDS + " s — " + path,
+                            LogLevel.WARN);
+                    return false;
+                }
+                String out = output.get(GIT_STATUS_TIMEOUT_SECONDS, java.util.concurrent.TimeUnit.SECONDS);
                 if (!out.isEmpty()) {
                     // File is dirty from external changes — remove from checked set
                     // so the check runs again if the file is patched in a future suite.

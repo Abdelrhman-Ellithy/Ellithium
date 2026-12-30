@@ -1,5 +1,6 @@
 package Ellithium.core.ai.healing;
 
+import Ellithium.core.ai.config.AIConfigLoader;
 import Ellithium.core.ai.models.ElementFingerprint;
 import org.openqa.selenium.By;
 import org.openqa.selenium.WebDriver;
@@ -50,5 +51,25 @@ public class BaselineStoreIntegrationTest {
         Assert.assertTrue(sqlite.count() >= 1, "SQLite must have at least 1 record");
         String key = BaselineStore.pageKey(driver, locator.toString());
         Assert.assertNotNull(sqlite.get(key), "SQLite must contain the captured locator key: " + key);
+    }
+
+    @Test
+    public void capture_whenHealingStrategyDisabled_shortCircuitsWithoutCallingDriver() throws Exception {
+        java.lang.reflect.Field field = AIConfigLoader.class.getDeclaredField("healingStrategy");
+        field.setAccessible(true);
+        Ellithium.Utilities.ai.HealingStrategy original = (Ellithium.Utilities.ai.HealingStrategy) field.get(null);
+        try {
+            field.set(null, Ellithium.Utilities.ai.HealingStrategy.DISABLED);
+            WebDriver driver = mock(WebDriver.class);
+            WebElement element = mock(WebElement.class);
+            By locator = By.id("short-circuit-btn");
+
+            BaselineStore.capture(driver, locator, element);
+
+            org.mockito.Mockito.verifyNoInteractions(driver);
+            org.mockito.Mockito.verifyNoInteractions(element);
+        } finally {
+            field.set(null, original);
+        }
     }
 }

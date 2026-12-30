@@ -350,8 +350,8 @@ public class CustomTestNGListener extends TestListenerAdapter implements IAlterS
                     }
                 }
             }
-            String testName = testResult != null ? testResult.getName() : "";
-            if (HealingTelemetryStore.hasHealsForTest(testName)) {
+            // heals are attributed to the full test identifier (class.method[_params]) set in onTestStart, never the bare method name
+            if (testResult != null && HealingTelemetryStore.hasHealsForTest(getTestIdentifier(testResult))) {
                 io.qameta.allure.Allure.label("flaky", "true");
                 io.qameta.allure.Allure.label("ai-healed", "true");
             }
@@ -378,13 +378,22 @@ public class CustomTestNGListener extends TestListenerAdapter implements IAlterS
         // Dynamic re-ordering: Prioritize tests that previously healed or had failure telemetry
         java.util.List<IMethodInstance> sorted = new java.util.ArrayList<>(methods);
         sorted.sort((m1, m2) -> {
-            boolean m1Healed = m1 != null && m1.getMethod() != null && HealingTelemetryStore.hasHealsForTest(m1.getMethod().getMethodName());
-            boolean m2Healed = m2 != null && m2.getMethod() != null && HealingTelemetryStore.hasHealsForTest(m2.getMethod().getMethodName());
+            boolean m1Healed = healedBefore(m1);
+            boolean m2Healed = healedBefore(m2);
             if (m1Healed && !m2Healed) return -1;
             if (!m1Healed && m2Healed) return 1;
             return 0;
         });
         return sorted;
+    }
+
+    /**
+     * Whether this test method healed earlier in the JVM run: telemetry is keyed by the full test identifier (class.method, see
+     * getTestIdentifier), never the bare method name (parameterised runs carry a hash suffix and are not matched).
+     */
+    private static boolean healedBefore(IMethodInstance m) {
+        if (m == null || m.getMethod() == null || m.getMethod().getTestClass() == null) return false;
+        return HealingTelemetryStore.hasHealsForTest(m.getMethod().getTestClass().getName() + "." + m.getMethod().getMethodName());
     }
 
     @Override

@@ -1,10 +1,9 @@
 package Ellithium.core.ai.scoring;
 
 import org.testng.Assert;
+import org.testng.annotations.AfterMethod;
 import org.testng.annotations.BeforeMethod;
 import org.testng.annotations.Test;
-
-import Ellithium.core.ai.scoring.ElementVectorCache;
 
 public class ElementVectorCacheTest {
 
@@ -12,89 +11,61 @@ public class ElementVectorCacheTest {
 
     @BeforeMethod
     public void setUp() {
+        ElementVectorCache.setDocCacheEnabled(true);
         cache = ElementVectorCache.getInstance();
-        cache.invalidate();
+        cache.clearDocCache();
+    }
+
+    @AfterMethod
+    public void tearDown() {
+        cache.clearDocCache();
+        ElementVectorCache.setDocCacheEnabled(true);
     }
 
     @Test
-    public void get_nullKey_returnsNull() {
-        Assert.assertNull(cache.get(null));
+    public void getByDoc_nullOrEmptyKey_returnsNull() {
+        Assert.assertNull(cache.getByDoc(null));
+        Assert.assertNull(cache.getByDoc(""));
     }
 
     @Test
-    public void get_emptyKey_returnsNull() {
-        Assert.assertNull(cache.get(""));
+    public void putByDoc_thenGet_returnsSameVector() {
+        float[] v = {1f, 2f, 3f};
+        cache.putByDoc("v|button save", v);
+        Assert.assertSame(cache.getByDoc("v|button save"), v);
     }
 
     @Test
-    public void put_thenGet_returnsSameVector() {
-        float[] v = {0.1f, 0.2f, 0.3f};
-        cache.put("el1", v);
-        Assert.assertEquals(cache.get("el1"), v);
-    }
-
-    @Test
-    public void put_nullKey_doesNotStore() {
-        cache.put(null, new float[]{0.5f});
-        Assert.assertNull(cache.get(null));
-    }
-
-    @Test
-    public void put_nullVector_doesNotStore() {
-        cache.put("el1", null);
-        Assert.assertNull(cache.get("el1"));
-    }
-
-    @Test
-    public void get_afterDomMutated_returnsNull() {
-        float[] v = {0.5f};
-        cache.put("el1", v);
-        cache.markDomMutated();
-        Assert.assertNull(cache.get("el1"));
-    }
-
-    @Test
-    public void get_afterClearMutationFlag_returnsCachedValue() {
-        float[] v = {0.5f};
-        cache.put("el1", v);
-        cache.markDomMutated();
-        cache.clearMutationFlag();
-        Assert.assertEquals(cache.get("el1"), v);
-    }
-
-    @Test
-    public void isDomMutated_falseInitially() {
-        Assert.assertFalse(cache.isDomMutated());
-    }
-
-    @Test
-    public void markDomMutated_setsFlagTrue() {
-        cache.markDomMutated();
-        Assert.assertTrue(cache.isDomMutated());
-    }
-
-    @Test
-    public void clearMutationFlag_resetsFlagToFalse() {
-        cache.markDomMutated();
-        cache.clearMutationFlag();
-        Assert.assertFalse(cache.isDomMutated());
-    }
-
-    @Test
-    public void invalidate_clearsCacheAndResetsMutationFlag() {
-        cache.put("el1", new float[]{0.1f});
-        cache.markDomMutated();
-        cache.invalidate();
-        Assert.assertNull(cache.get("el1"));
-        Assert.assertFalse(cache.isDomMutated());
+    public void putByDoc_nullKeyOrVector_isIgnored() {
+        cache.putByDoc(null, new float[]{1f});
+        cache.putByDoc("v|a", null);
+        Assert.assertNull(cache.getByDoc("v|a"));
     }
 
     @Test
     public void overwriteKey_replacesVector() {
-        float[] v1 = {0.1f};
-        float[] v2 = {0.9f};
-        cache.put("el1", v1);
-        cache.put("el1", v2);
-        Assert.assertEquals(cache.get("el1"), v2);
+        cache.putByDoc("v|a", new float[]{1f});
+        float[] second = {2f};
+        cache.putByDoc("v|a", second);
+        Assert.assertSame(cache.getByDoc("v|a"), second);
+    }
+
+    @Test
+    public void disabledCache_missesAndStoresNothing_thenReEnableRestoresNothingWritten() {
+        float[] v = {1f};
+        cache.putByDoc("v|a", v);
+        ElementVectorCache.setDocCacheEnabled(false);
+        Assert.assertNull(cache.getByDoc("v|a"), "disabled cache must miss");
+        cache.putByDoc("v|b", v);
+        ElementVectorCache.setDocCacheEnabled(true);
+        Assert.assertSame(cache.getByDoc("v|a"), v, "warmed entry survives a disable/enable cycle");
+        Assert.assertNull(cache.getByDoc("v|b"), "writes while disabled are dropped");
+    }
+
+    @Test
+    public void clearDocCache_removesEverything() {
+        cache.putByDoc("v|a", new float[]{1f});
+        cache.clearDocCache();
+        Assert.assertNull(cache.getByDoc("v|a"));
     }
 }

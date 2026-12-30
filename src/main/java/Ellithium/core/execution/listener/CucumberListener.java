@@ -12,7 +12,7 @@ import Ellithium.core.reporting.notification.TestResultCollectorManager;
 import Ellithium.Utilities.interactions.ScreenRecorderActions;
 import io.cucumber.plugin.event.*;
 import io.qameta.allure.Allure;
-import io.qameta.allure.cucumber7jvm.AllureCucumber7Jvm;
+import io.qameta.allure.cucumber8jvm.AllureCucumber8Jvm;
 import Ellithium.core.execution.events.TestLifecycleEventBus;
 import org.apache.logging.log4j.ThreadContext;
 
@@ -27,10 +27,10 @@ import static Ellithium.core.reporting.internal.Colors.*;
 
 /**
  * Cucumber listener that integrates with the Ellithium framework.
- * Extends AllureCucumber7Jvm for Allure reporting integration.
+ * Extends AllureCucumber8Jvm (Cucumber 8 / messages 34) for Allure reporting integration.
  * Handles video recording starting from first step (when driver is available).
  */
-public class CucumberListener extends AllureCucumber7Jvm {
+public class CucumberListener extends AllureCucumber8Jvm {
 
     /**
      * Thread-local storage for scenario context
@@ -122,8 +122,12 @@ public class CucumberListener extends AllureCucumber7Jvm {
      */
     private void stepStartedHandler(TestStepStarted event) {
         Reporter.flushPendingStep();
-        if (!(event.getTestStep() instanceof PickleStepTestStep)) {
+        if (!(event.getTestStep() instanceof PickleStepTestStep pickleStep)) {
             return;
+        }
+        try {   // the heal report names the step a heal happened in
+            Ellithium.core.ai.reporting.BddStepContext.set(pickleStep.getStep().getKeyword() + pickleStep.getStep().getText());
+        } catch (RuntimeException ignored) {
         }
         ScenarioContext context = scenarioContext.get();
         if (context == null) {
@@ -206,6 +210,7 @@ public class CucumberListener extends AllureCucumber7Jvm {
      * Handles scenario finish - ensures recording is stopped and collects results
      */
     private void testFinishedHandler(TestCaseFinished event) {
+        Ellithium.core.ai.reporting.BddStepContext.clear();
         Reporter.flushPendingStep();
         String scenarioName = event.getTestCase().getName();
         ScenarioContext context = scenarioContext.get();

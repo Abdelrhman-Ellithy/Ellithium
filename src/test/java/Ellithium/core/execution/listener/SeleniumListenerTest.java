@@ -1,6 +1,7 @@
 package Ellithium.core.execution.listener;
 
 import org.mockito.Mockito;
+import org.openqa.selenium.By;
 import org.openqa.selenium.JavascriptExecutor;
 import org.openqa.selenium.WebDriver;
 import org.openqa.selenium.WebElement;
@@ -136,5 +137,43 @@ public class SeleniumListenerTest {
         Method m = seleniumListener.class.getDeclaredMethod("reconstructLocatorExpression", WebElement.class);
         m.setAccessible(true);
         return (String) m.invoke(null, el);
+    }
+
+    // ── In-memory locator resolution in nameOf ────────────────────────────
+
+    @Test
+    public void nameOf_resolvesFromFindElement_withZeroWireCalls() {
+        WebElement el = Mockito.mock(WebElement.class);
+        new seleniumListener().afterFindElement(driver, By.id("test-btn"), el);
+
+        String name = seleniumListener.nameOf(el);
+        Assert.assertEquals(name, "By.id: test-btn");
+        Mockito.verifyNoInteractions(el);
+    }
+
+    @Test
+    public void nameOf_extractsFromElementToString_withZeroWireCalls() {
+        WebElement el = Mockito.mock(WebElement.class);
+        Mockito.when(el.toString()).thenReturn("[[ChromeDriver: chrome on windows (abc)] -> css selector: #my-id]");
+
+        String name = seleniumListener.nameOf(el);
+        Assert.assertEquals(name, "css selector: #my-id");
+        Mockito.verify(el, Mockito.never()).getAccessibleName();
+        Mockito.verify(el, Mockito.never()).getText();
+        Mockito.verify(el, Mockito.never()).getAttribute(Mockito.anyString());
+    }
+
+    @Test
+    public void nameOf_fallsBackToLastLocator() {
+        new seleniumListener().beforeFindElement(driver, By.xpath("//div[@class='card']"));
+        WebElement unmapped = Mockito.mock(WebElement.class);
+
+        String name = seleniumListener.nameOf(unmapped);
+        Assert.assertEquals(name, "By.xpath: //div[@class='card']");
+    }
+
+    @Test
+    public void nameOf_handlesNullElementGracefully() {
+        Assert.assertEquals(seleniumListener.nameOf(null), "");
     }
 }

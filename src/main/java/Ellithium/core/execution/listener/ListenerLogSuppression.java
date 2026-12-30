@@ -17,7 +17,11 @@ public final class ListenerLogSuppression {
 
     public static void suppress() { SUPPRESS_DEPTH.set(SUPPRESS_DEPTH.get() + 1); }
 
-    public static void resume() { SUPPRESS_DEPTH.set(Math.max(0, SUPPRESS_DEPTH.get() - 1)); }
+    public static void resume() {
+        int depth = SUPPRESS_DEPTH.get() - 1;
+        if (depth <= 0) SUPPRESS_DEPTH.remove();   // back to zero: no per-thread entry is kept
+        else SUPPRESS_DEPTH.set(depth);
+    }
 
     public static boolean isSuppressed() { return SUPPRESS_DEPTH.get() > 0; }
 }

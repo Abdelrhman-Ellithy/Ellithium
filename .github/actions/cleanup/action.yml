@@ -11,7 +11,7 @@ runs:
         rm -rf Test-Output/Reports/*
         rm -rf Test-Output/Logs/*
         rm -rf Test-Output/ScreenShots/Failed/*
-        find Test-Output/UpdateChecker/ -type f ! -name 'checker.json' -delete
+        rm -rf Test-Output/UpdateChecker
 
     - name: Clean up previous test output (Windows)
       if: runner.os == 'Windows'
@@ -20,4 +20,4 @@ runs:
         rd /s /q Test-Output\Reports
         rd /s /q Test-Output\Logs
         rd /s /q Test-Output\ScreenShots\Failed
-        forfiles /P "Test-Output\UpdateChecker" /M * /C "cmd /C if @file NEQ checker.json del @path"
+        if exist "Test-Output\UpdateChecker" rd /s /q "Test-Output\UpdateChecker"

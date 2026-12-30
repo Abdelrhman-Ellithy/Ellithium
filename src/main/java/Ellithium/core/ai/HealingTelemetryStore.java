@@ -32,9 +32,11 @@ public class HealingTelemetryStore {
             "Test-Output" + File.separator + "healing-telemetry.json";
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 
-    private static final ConcurrentLinkedQueue<TelemetryRecord> records =
-            new ConcurrentLinkedQueue<>();
+    // a deque so the effect check can walk newest-first without copying the whole history
+    private static final java.util.concurrent.ConcurrentLinkedDeque<TelemetryRecord> records =
+            new java.util.concurrent.ConcurrentLinkedDeque<>();
     private static final AtomicInteger recordCount = new AtomicInteger(0);
+    private static final java.util.concurrent.atomic.AtomicBoolean CAP_WARNED = new java.util.concurrent.atomic.AtomicBoolean(false);
 
     // Secondary index: testId → records for that test. Enables O(heals-in-test) markTestFailed
     // instead of O(all-records). CopyOnWriteArrayList is safe for concurrent add + iteration.
@@ -44,8 +46,9 @@ public class HealingTelemetryStore {
 
     // Secondary index: tier → records for that tier. Enables O(tier-records) getRecordsForTier()
     // instead of O(all-records) stream filter — important for calibration on large suites.
+    // ConcurrentLinkedQueue: O(1) append (a copy-on-write list copied the whole tier on every record)
     private static final java.util.concurrent.ConcurrentHashMap<Integer,
-            java.util.concurrent.CopyOnWriteArrayList<TelemetryRecord>> byTier =
+            java.util.concurrent.ConcurrentLinkedQueue<TelemetryRecord>> byTier =
             new java.util.concurrent.ConcurrentHashMap<>();
 
     private static final ThreadLocal<String> CURRENT_TEST = new ThreadLocal<>();
@@ -87,7 +90,10 @@ public class HealingTelemetryStore {
 
     /** Clears the current-thread test attribution — heals recorded after this call get null testId. */
     public static void clearCurrentTest() {
+        // the CLEARED marker is deliberate, not a leak: "cleared" opts out of attribution, while an unset value falls back to
+        // TestContext in record() (one interned "" per pooled thread). The per-attempt flag carries no meaning between tests: removed.
         CURRENT_TEST.set(CLEARED);
+        RECORDED_THIS_ATTEMPT.remove();
     }
 
     /** Returns the current-thread test identifier, or null if cleared/unset. */
@@ -148,7 +154,7 @@ public class HealingTelemetryStore {
                     k -> new java.util.concurrent.CopyOnWriteArrayList<>()).add(rec);
         }
         byTier.computeIfAbsent(rec.tier,
-                k -> new java.util.concurrent.CopyOnWriteArrayList<>()).add(rec);
+                k -> new java.util.concurrent.ConcurrentLinkedQueue<>()).add(rec);
         int n = recordCount.incrementAndGet();
         if (max > 0 && n > max) {
             boolean dropped = false;
@@ -162,12 +168,14 @@ public class HealingTelemetryStore {
                                 byTestId.get(evicted.testId);
                         if (tl != null) tl.remove(evicted);
                     }
-                    java.util.concurrent.CopyOnWriteArrayList<TelemetryRecord> tl2 =
+                    java.util.concurrent.ConcurrentLinkedQueue<TelemetryRecord> tl2 =
                             byTier.get(evicted.tier);
-                    if (tl2 != null) tl2.remove(evicted);
+                    // records and the per-tier queues are both oldest-first: the evicted record is that queue's head (O(1));
+                    // the O(n) remove stays only as the fallback
+                    if (tl2 != null && !(tl2.peek() == evicted && tl2.poll() == evicted)) tl2.remove(evicted);
                 } else break;
             }
-            if (dropped) {
+            if (dropped && CAP_WARNED.compareAndSet(false, true)) {   // once per run (was one WARN per record past the cap)
                 Reporter.log("[TELEMETRY] Record limit (" + max + ") reached — oldest entries evicted. "
                         + "Increase ai.telemetry.maxRecords to retain full history.", LogLevel.WARN);
             }
@@ -195,7 +203,7 @@ public class HealingTelemetryStore {
             }
         }
         if (flagged > 0) {
-            Reporter.log(String.format(
+            Reporter.log(String.format(java.util.Locale.ROOT,
                     "[FALSE-HEAL?] %s failed after %d used heal(s) — see healing-telemetry.json",
                     testId, flagged), LogLevel.WARN);
         }
@@ -223,10 +231,10 @@ public class HealingTelemetryStore {
 
     /**
      * Returns all records for a specific tier (snapshot — safe to call from any thread).
-     * Used by {@link Ellithium.core.ai.healing.ModelCalibrationRunner} for per-model threshold calibration.
+     * Per-model score distribution for offline threshold analysis.
      */
     public static List<TelemetryRecord> getRecordsForTier(int tier) {
-        java.util.concurrent.CopyOnWriteArrayList<TelemetryRecord> tierRecs = byTier.get(tier);
+        java.util.concurrent.ConcurrentLinkedQueue<TelemetryRecord> tierRecs = byTier.get(tier);
         return tierRecs != null ? new ArrayList<>(tierRecs) : List.of();
     }
 
@@ -256,23 +264,7 @@ public class HealingTelemetryStore {
         java.nio.file.Path target = java.nio.file.Paths.get(OUTPUT_FILE);
 
         try {
-            java.nio.file.Files.createDirectories(target.getParent());
-            java.nio.file.Path tmp = java.nio.file.Files.createTempFile(target.getParent(), "healing-telemetry", ".tmp");
-            try {
-                try (FileWriter writer = new FileWriter(tmp.toFile())) {
-                    GSON.toJson(new TelemetryOutput(snapshot), writer);
-                }
-                try {
-                    java.nio.file.Files.move(tmp, target,
-                            java.nio.file.StandardCopyOption.ATOMIC_MOVE,
-                            java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-                } catch (java.nio.file.AtomicMoveNotSupportedException e) {
-                    java.nio.file.Files.move(tmp, target,
-                            java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-                }
-            } finally {
-                java.nio.file.Files.deleteIfExists(tmp);
-            }
+            Ellithium.core.ai.internal.AtomicFiles.writeString(target, GSON.toJson(new TelemetryOutput(snapshot)));
             Reporter.log("HealingTelemetryStore: flushed " + snapshot.size() + " records", LogLevel.DEBUG);
             HardNegativeStore.flush();
         } catch (IOException e) {
@@ -291,20 +283,25 @@ public class HealingTelemetryStore {
         long used = snap.stream().filter(r -> r.success).count();
         long suspect = snap.stream().filter(r -> r.suspectWrongHeal).count();
         StringBuilder sb = new StringBuilder("\n======== Ellithium AI Healing Summary ========\n");
-        sb.append(String.format("  attempts=%d  used=%d  fell-through=%d%n",
+        sb.append(String.format(java.util.Locale.ROOT, "  attempts=%d  used=%d  fell-through=%d%n",
                 snap.size(), used, snap.size() - used));
         for (int tier : new int[]{1, 2, 3, 4}) {
             TierSummary t = new TierSummary(tier, snap);
             if (t.attempts == 0) continue;
-            sb.append(String.format("  Tier %d: used=%d  fell-through=%d  fallthrough=%.2f  avgScore=%.3f%n",
+            sb.append(String.format(java.util.Locale.ROOT, "  Tier %d: used=%d  fell-through=%d  fallthrough=%.2f  avgScore=%.3f%n",
                     tier, t.used, t.fellThrough, t.fallthroughRate, t.avgScore));
         }
         if (suspect > 0) {
-            sb.append(String.format("  [!] %d SUSPECT wrong-heal(s) — a used heal's test later FAILED. "
+            sb.append(String.format(java.util.Locale.ROOT, "  [!] %d SUSPECT wrong-heal(s) — a used heal's test later FAILED. "
                     + "Review healing-telemetry.json.%n", suspect));
         }
+        long effectMismatch = snap.stream().filter(r -> EFFECT_MISMATCH.equals(r.effectCheck)).count();
+        if (effectMismatch > 0) {
+            sb.append(String.format(java.util.Locale.ROOT, "  [!] %d SUSPICIOUS heal(s) — the healed element's click behaved differently "
+                    + "from the original element. Review healing-telemetry.json.%n", effectMismatch));
+        }
         sb.append("==============================================");
-        Reporter.log(sb.toString(), suspect > 0 ? LogLevel.WARN : LogLevel.INFO_GREEN);
+        Reporter.log(sb.toString(), suspect > 0 || effectMismatch > 0 ? LogLevel.WARN : LogLevel.INFO_GREEN);
     }
 
     /**
@@ -313,7 +310,7 @@ public class HealingTelemetryStore {
      */
     public static String categoryForAction(String actionType) {
         if (actionType == null) return null;
-        String a = actionType.toLowerCase();
+        String a = actionType.toLowerCase(java.util.Locale.ROOT);
         if (a.contains("click") || a.contains("tap") || a.contains("press")
                 || a.contains("hover") || a.contains("submit") || a.contains("toggle")) return "CLICKABLE";
         if (a.contains("send") || a.contains("type") || a.contains("input") || a.contains("settext")
@@ -324,10 +321,49 @@ public class HealingTelemetryStore {
         return null;
     }
 
+    /**
+     * Attaches a post-heal effect check to the latest used heal of {@code brokenLocator}: whether a click
+     * on the healed element did what a click on the original element used to do (same navigation, dialog,
+     * new window). A mismatch is sticky — a later matching click does not clear it.
+     *
+     * @param brokenLocator the original (broken) locator, as recorded by the heal
+     * @param matched       true when the effects agreed
+     * @param detail        what differed, or null when matched
+     */
+    public static void recordEffectCheck(String brokenLocator, boolean matched, String detail) {
+        if (brokenLocator == null) return;
+        for (java.util.Iterator<TelemetryRecord> it = records.descendingIterator(); it.hasNext(); ) {
+            TelemetryRecord r = it.next();
+            if (!r.success || !brokenLocator.equals(r.brokenLocator)) continue;
+            if (!EFFECT_MISMATCH.equals(r.effectCheck)) {
+                r.effectCheck = matched ? EFFECT_MATCH : EFFECT_MISMATCH;
+                r.effectDetail = matched ? null : detail;
+                if (!matched) MISMATCHED_LOCATORS.add(brokenLocator);
+            }
+            return;
+        }
+    }
+
+    /** True when a used heal of {@code brokenLocator} was flagged: its click behaved differently from the original element's. */
+    public static boolean hasEffectMismatch(String brokenLocator) {
+        // O(1): checked on every healed-locator cache write and patch export (was a scan of every record). Sticky for the run, also
+        // after the flagged record is evicted past the record cap: a heal whose click misbehaved is never replayed.
+        return brokenLocator != null && MISMATCHED_LOCATORS.contains(brokenLocator);
+    }
+
+    /** Broken locators whose used heal was flagged by the click-effect check in this run. */
+    private static final java.util.Set<String> MISMATCHED_LOCATORS = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    /** Effect-check verdicts stored on {@link TelemetryRecord#effectCheck}. */
+    private static final String EFFECT_MATCH = "match";
+    private static final String EFFECT_MISMATCH = "mismatch";
+
     /** Clears all in-memory records (for testing/reset). */
     public static void clear() {
         records.clear();
+        MISMATCHED_LOCATORS.clear();
         recordCount.set(0);
+        CAP_WARNED.set(false);
         byTestId.clear();
         byTier.clear();
     }
@@ -346,6 +382,12 @@ public class HealingTelemetryStore {
         public final String timestamp;
         public final String path;            // which scoring path within the tier produced this record
                                               // (e.g. "shortlist-single", "full-scan", "backstop"), may be null
+        volatile String effectCheck;   // post-heal click effect: "match" / "mismatch"; null = not checked
+        volatile String effectDetail; // what differed on a mismatch, may be null
+        /** Post-heal click effect: {@code match} / {@code mismatch}; null when the click was not checked. */
+        public String getEffectCheck() { return effectCheck; }
+        /** What differed on a mismatch; may be null. */
+        public String getEffectDetail() { return effectDetail; }
 
         TelemetryRecord(int tier, String brokenLocator, String healedLocator, double score,
                         boolean success, String query, String category, String testId, String path) {

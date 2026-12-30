@@ -134,6 +134,12 @@ public class MouseActions<T extends WebDriver> extends BaseActions<T> {
      * @return The final value of the slider
      */
     public float moveSliderTo(By sliderLocator, By rangeLocator, float targetValue) {
+        // returns a value only: a slider healed in another frame is moved there, then the caller is back in its own frame
+        return inActionScope(() -> moveSliderToInScope(sliderLocator, rangeLocator, targetValue));
+    }
+
+    private float moveSliderToInScope(By sliderLocator, By rangeLocator, float targetValue) {
+
         requireLocator(sliderLocator, "sliderLocator");
         requireLocator(rangeLocator, "rangeLocator");
         final float EPSILON = 0.01f;

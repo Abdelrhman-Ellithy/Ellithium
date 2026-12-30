@@ -14,8 +14,9 @@ public class VersionCheckerTest {
     @Test
     public void testIsOlderVersion_semanticComparisons() {
         // Obvious older versions
-        Assert.assertTrue(VersionChecker.isOlderVersion("3.2.0", "3.3.0"));
-        Assert.assertTrue(VersionChecker.isOlderVersion("3.3.0", "3.3.1"));
+        Assert.assertTrue(VersionChecker.isOlderVersion("3.2.0", "3.4.0"));
+        Assert.assertTrue(VersionChecker.isOlderVersion("3.3.0", "3.3.1"));   // (a version-bump search/replace had inverted this pair)
+        Assert.assertFalse(VersionChecker.isOlderVersion("3.4.0", "3.3.1"));
         Assert.assertTrue(VersionChecker.isOlderVersion("2.9.9", "3.0.0"));
 
         // Critical bug fix: substring overlap where "3.3.10" contains "3.3.1"
@@ -23,20 +24,20 @@ public class VersionCheckerTest {
         Assert.assertFalse(VersionChecker.isOlderVersion("3.3.10", "3.3.1"));
 
         // Identical versions
-        Assert.assertFalse(VersionChecker.isOlderVersion("3.3.0", "3.3.0"));
-        Assert.assertFalse(VersionChecker.isOlderVersion("v3.3.0", "3.3.0"));
+        Assert.assertFalse(VersionChecker.isOlderVersion("3.4.0", "3.4.0"));
+        Assert.assertFalse(VersionChecker.isOlderVersion("v3.4.0", "3.4.0"));
 
         // Newer version in use (e.g. dev snapshot or next major release)
-        Assert.assertFalse(VersionChecker.isOlderVersion("4.0.0", "3.3.0"));
+        Assert.assertFalse(VersionChecker.isOlderVersion("4.0.0", "3.4.0"));
         Assert.assertFalse(VersionChecker.isOlderVersion("3.3.5", "3.3.4"));
 
         // Prefix handling
-        Assert.assertTrue(VersionChecker.isOlderVersion("v3.2.0", "v3.3.0"));
-        Assert.assertTrue(VersionChecker.isOlderVersion("3.2.0", "v3.3.0"));
+        Assert.assertTrue(VersionChecker.isOlderVersion("v3.2.0", "v3.4.0"));
+        Assert.assertTrue(VersionChecker.isOlderVersion("3.2.0", "v3.4.0"));
 
         // Null and non-numeric safety
-        Assert.assertFalse(VersionChecker.isOlderVersion(null, "3.3.0"));
-        Assert.assertFalse(VersionChecker.isOlderVersion("3.3.0", null));
+        Assert.assertFalse(VersionChecker.isOlderVersion(null, "3.4.0"));
+        Assert.assertFalse(VersionChecker.isOlderVersion("3.4.0", null));
         Assert.assertFalse(VersionChecker.isOlderVersion(null, null));
     }
 }

@@ -3,6 +3,7 @@ package Ellithium.Utilities.interactions;
 import Ellithium.core.ai.config.AIConfigLoader;
 import Ellithium.core.ai.healing.BaselineStore;
 import Ellithium.core.ai.healing.HealingOrchestrator;
+import Ellithium.core.ai.healing.SemanticLocatorResolver.ElementCategory;
 import Ellithium.core.ai.models.HealingRequest;
 import Ellithium.core.ai.models.ElementFingerprint;
 import Ellithium.core.ai.models.HealOutcome;
@@ -26,6 +27,11 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 
 class BaseActions<T extends WebDriver> {
+    // compiled once (were String.matches / replaceAll / split calls that compile the regex on every call)
+    private static final java.util.regex.Pattern WHITESPACE_RUN = java.util.regex.Pattern.compile("\\s+");
+    private static final java.util.regex.Pattern ATTRIBUTE_NAME = java.util.regex.Pattern.compile("[a-z][a-z0-9_-]*");
+    private static final java.util.regex.Pattern SELECTOR_PUNCTUATION = java.util.regex.Pattern.compile("[.#\\[\\]'\"=>~+*:,()]");
+
 
     private static final ElementHealingPort HEALING_PORT = HealingOrchestrator.get();
 
@@ -67,15 +73,42 @@ class BaseActions<T extends WebDriver> {
         }
     }
     /**
-     * Finds a WebElement using the given locator.
-     * If the element is not found, and AI Self-Healing is configured, the healer
-     * is invoked to attempt to find a corrected locator.
-     * Zero overhead on successful runs — the catch block is never entered.
-     *
-     * @param locator Element locator
-     * @return The found WebElement
+     * Maps an {@link ElementCategory} enum to its canonical Ellithium action method name.
      */
-    public WebElement findWebElement(By locator) {
+    public static String categoryToActionType(ElementCategory category) {
+        if (category == null) return "unknown";
+        return switch (category) {
+            case CLICK  -> "clickOnElement";
+            case TYPE   -> "sendData";
+            case SELECT -> "selectDropdownByText";
+            case READ   -> "getText";
+            case CHECK  -> "isElementDisplayed";
+            case WAIT   -> "waitForVisibility";
+            case ANY    -> "unknown";
+        };
+    }
+
+    /**
+     * Finds a single WebElement with an explicit semantic action category.
+     * When self-healing is triggered, this guarantees the AI healer operates with the exact
+     * semantic intent (e.g., CLICK, TYPE, SELECT, READ, CHECK, WAIT) without guessing from stack frames.
+     *
+     * @param locator  Element locator
+     * @param category Intended action category
+     * @return The found or healed WebElement
+     */
+    public WebElement findWebElement(By locator, ElementCategory category) {
+        return findWebElement(locator, categoryToActionType(category));
+    }
+
+    /**
+     * Finds a single WebElement with an explicit action method name (e.g. "clickOnElement", "sendData").
+     *
+     * @param locator            Element locator
+     * @param explicitActionType Canonical action name
+     * @return The found or healed WebElement
+     */
+    public WebElement findWebElement(By locator, String explicitActionType) {
         locator = normalizeLocator(locator);
         try {
             WebElement element = driver.findElement(locator);
@@ -93,24 +126,65 @@ class BaseActions<T extends WebDriver> {
                 BaselineStore.capture(driver, locator, shadowElement);
                 return shadowElement;
             }
+            // a heal already validated for this locator on this page is reused before a full heal (as the wait and
+            // multi-element paths already do); only an unambiguous single hit is accepted, anything else heals afresh
+            By cached = HEALING_PORT.getCachedLocator(driver, locator);
+            if (cached != null && !cached.equals(locator)) {
+                WebElement reused = null;
+                try {
+                    List<WebElement> hits = driver.findElements(cached);
+                    if (hits.size() == 1) reused = hits.get(0);
+                    else if (hits.isEmpty()) reused = findCachedInShadow(locator, cached);
+                } catch (WebDriverException ignored) {}
+                if (reused != null) {
+                    ClickEffectMonitor.markHealed(reused, locator, cached);
+                    return reused;
+                }
+            }
             StackTraceElement[] stack = Thread.currentThread().getStackTrace();
-            HealOutcome outcome = HEALING_PORT.heal(buildHealingRequest(locator, stack));
+            HealOutcome outcome = CallSiteIntent.heal(HEALING_PORT, buildHealingRequest(locator, stack, explicitActionType));
             if (outcome != null && outcome.element() != null) {
+                ClickEffectMonitor.markHealed(outcome.element(), locator, outcome.reconstructedLocator());
                 return outcome.element();
             }
             throw e;
         }
     }
 
-    private HealingRequest buildHealingRequest(By locator, StackTraceElement[] stack) {
+    /**
+     * Finds a WebElement using the given locator.
+     * If the element is not found, and AI Self-Healing is configured, the healer
+     * is invoked to attempt to find a corrected locator.
+     * Zero overhead on successful runs — the catch block is never entered.
+     *
+     * @param locator Element locator
+     * @return The found WebElement
+     */
+    public WebElement findWebElement(By locator) {
+        return findWebElement(locator, (String) null);
+    }
+
+    private HealingRequest buildHealingRequest(By locator, StackTraceElement[] stack, String explicitActionType) {
         StackTraceElement[] cleanStack = Ellithium.core.ai.dom.ActionStackResolver.sanitizeStackTrace(stack);
-        String actionType   = extractActionFromStack(cleanStack);
+        String actionType = (explicitActionType != null && !explicitActionType.isBlank())
+                ? explicitActionType
+                : extractActionFromStack(cleanStack);
         String callerMethod = extractCallerMethodName(cleanStack);
+        if ("unknown".equals(actionType) && !"unknown".equals(callerMethod)) {
+            String inferred = Ellithium.core.ai.dom.ActionStackResolver.inferActionFromMethodName(callerMethod);
+            if (!"unknown".equals(inferred)) {
+                actionType = inferred;
+            }
+        }
         String fieldName    = extractFieldNameFromStack(cleanStack, locator);
         String locatorValue = extractLocatorValue(locator);
         ElementFingerprint baseline = BaselineStore.getBaseline(driver, locator);
         return new HealingRequest(driver, locator, cleanStack, actionType, callerMethod,
                 fieldName, locatorValue, baseline);
+    }
+
+    private HealingRequest buildHealingRequest(By locator, StackTraceElement[] stack) {
+        return buildHealingRequest(locator, stack, null);
     }
 
     /**
@@ -125,19 +199,25 @@ class BaseActions<T extends WebDriver> {
     WebElement waitForVisibilityAndFindElement(By locator, int timeout, int pollingEvery, boolean heal) {
         locator = normalizeLocator(locator);
         try {
-            return getFluentWait(timeout, pollingEvery)
-                    .until(ExpectedConditions.visibilityOfElementLocated(locator));
+            return captureOwnHit(locator, getFluentWait(timeout, pollingEvery)
+                    .until(ExpectedConditions.visibilityOfElementLocated(locator)));
         } catch (WebDriverException e) {
             if (recoverContextOrAlert(e, locator)) return findWebElement(locator);
-            WebElement shadowElement = ShadowDomResolver.findVisibleElement(driver, locator, timeout * 1000L, pollingEvery);
-            if (shadowElement != null) return shadowElement;
+            // one immediate shadow probe: the visibility wait above already spent the caller's timeout (waiting the full
+            // timeout again here doubled the documented bound); an element that appeared in a shadow root meanwhile is found
+            WebElement shadowElement = ShadowDomResolver.findVisibleElement(driver, locator, 0L, pollingEvery);
+            if (shadowElement != null) return captureOwnHit(locator, shadowElement);
             if (!heal || SeleniumFailurePolicy.isTerminal(e)) throw e;
             By cached = HEALING_PORT.getCachedLocator(driver, locator);
             if (cached != null && !cached.equals(locator)) {
                 try {
-                    return getFluentWaitMillis(Math.min(timeout * 1000L, CACHED_HEAL_FALLBACK_TIMEOUT_MS), pollingEvery)
+                    WebElement healed = getFluentWaitMillis(Math.min(timeout * 1000L, CACHED_HEAL_FALLBACK_TIMEOUT_MS), pollingEvery)
                             .until(ExpectedConditions.visibilityOfElementLocated(cached));
+                    ClickEffectMonitor.markHealed(healed, locator, cached);
+                    return healed;
                 } catch (WebDriverException ignored) {}
+                WebElement shadowHealed = findCachedInShadow(locator, cached);
+                if (shadowHealed != null) return shadowHealed;
             }
             return findWebElement(locator);
         }
@@ -193,7 +273,7 @@ class BaseActions<T extends WebDriver> {
      */
     private List<WebElement> healElementSet(By locator) {
         StackTraceElement[] stack = Thread.currentThread().getStackTrace();
-        HealOutcome outcome = HEALING_PORT.heal(buildHealingRequest(locator, stack));
+        HealOutcome outcome = CallSiteIntent.heal(HEALING_PORT, buildHealingRequest(locator, stack));
         if (outcome == null || outcome.element() == null) {
             if (outcome != null && outcome.reconstructedLocator() != null) {
                 try {
@@ -235,7 +315,7 @@ class BaseActions<T extends WebDriver> {
             String tag = anchor.getTagName();
             if (tag == null || tag.isBlank()) return null;
             String classAttr = anchor.getDomAttribute("class");
-            if (classAttr == null || classAttr.isBlank()) return null;
+            boolean hasClass = classAttr != null && !classAttr.isBlank();
             String tagLc = tag.toLowerCase(java.util.Locale.ROOT);
 
             // Candidate classes that form a repeating set. The selector "tag.class" already
@@ -243,7 +323,7 @@ class BaseActions<T extends WebDriver> {
             // the same-tag count (no per-element getTagName round-trips needed).
             java.util.Map<String, By> repeating = new java.util.LinkedHashMap<>();
             java.util.Map<String, Integer> counts = new java.util.LinkedHashMap<>();
-            for (String cls : classAttr.trim().split("\\s+")) {
+            for (String cls : hasClass ? WHITESPACE_RUN.split(classAttr.trim()) : new String[0]) {
                 if (!isCssSafeClass(cls)) continue;
                 By candidate = By.cssSelector(tagLc + "." + cls);
                 int count;
@@ -254,8 +334,35 @@ class BaseActions<T extends WebDriver> {
                 }
                 if (count > 1) { repeating.put(cls, candidate); counts.put(cls, count); }
             }
+            // Zero-config attribute candidates from the same AttrBag the healers use: for every non-noise attribute of the
+            // anchor, "tag[key='value']" when the shared value repeats, else the key-presence selector "tag[key]" (e.g. a
+            // per-item data-price-id whose value differs). The candidate whose cardinality is closest to the remembered set
+            // size is preferred inside each key; keys then compete with classes on semantic similarity below.
+            Integer expectedSize = MULTI_ELEMENT_COUNT.get(originalLocator.toString());
+            for (java.util.Map.Entry<String, String> be : liveAttrBag(anchor).entries().entrySet()) {
+                String key = be.getKey();
+                if ("id".equals(key) || !ATTRIBUTE_NAME.matcher(key).matches()) continue;
+                By presence = By.cssSelector(tagLc + "[" + key + "]");
+                By equal = By.cssSelector(tagLc + "[" + key + "='" + be.getValue().replace("\\", "\\\\").replace("'", "\\'") + "']");
+                int presenceCount, equalCount;
+                try {
+                    presenceCount = driver.findElements(presence).size();
+                    equalCount = driver.findElements(equal).size();
+                } catch (WebDriverException e) {
+                    continue;
+                }
+                boolean useEqual = equalCount > 1 && (expectedSize == null
+                        || Math.abs(equalCount - expectedSize) <= Math.abs(presenceCount - expectedSize));
+                int count = useEqual ? equalCount : presenceCount;
+                if (count > 1) {
+                    String label = key + (useEqual ? " " + be.getValue() : "");
+                    repeating.put(label, useEqual ? equal : presence);
+                    counts.put(label, count);
+                }
+            }
             if (repeating.isEmpty()) return null;
             if (repeating.size() == 1) return repeating.values().iterator().next();
+
 
             // Multiple repeating classes — pick the one whose name is most semantically related to
             // the original locator's intent, reusing Tier 2's strategy (embedding cosine, else
@@ -277,6 +384,17 @@ class BaseActions<T extends WebDriver> {
         }
     }
 
+    /** Every attribute of {@code el} (one JS call) as a noise-filtered {@link Ellithium.core.ai.models.AttrBag}. */
+    private Ellithium.core.ai.models.AttrBag liveAttrBag(WebElement el) {
+        if (!(driver instanceof org.openqa.selenium.JavascriptExecutor js)) return Ellithium.core.ai.models.AttrBag.EMPTY;
+        try {
+            Object r = js.executeScript("var m={},at=arguments[0].attributes;for(var i=0;i<at.length&&i<24;i++){m[at[i].name.toLowerCase()]=at[i].value;}return m;", el);
+            return r instanceof java.util.Map<?, ?> m ? Ellithium.core.ai.models.AttrBag.of(m) : Ellithium.core.ai.models.AttrBag.EMPTY;
+        } catch (RuntimeException e) {
+            return Ellithium.core.ai.models.AttrBag.EMPTY;
+        }
+    }
+
     /**
      * Builds the semantic intent string for a (broken) locator the same way the Tier 2/3 query is
      * derived — strip the {@code By.<strategy>:} prefix and CSS/locator punctuation, then deCamelCase
@@ -287,7 +405,7 @@ class BaseActions<T extends WebDriver> {
         int colon = s.indexOf(':');
         String value = (colon >= 0 && colon < s.length() - 1) ? s.substring(colon + 1) : s;
         return Ellithium.core.ai.scoring.SemanticQueryBuilder.deCamelCase(
-                value.replaceAll("[.#\\[\\]'\"=>~+*:,()]", " "));
+                SELECTOR_PUNCTUATION.matcher(value).replaceAll(" "));
     }
 
     private static boolean isCssSafeClass(String token) {
@@ -311,18 +429,44 @@ class BaseActions<T extends WebDriver> {
             List<WebElement> hits = driver.findElements(cached);
             if (!hits.isEmpty()) return hits;
         } catch (WebDriverException ignored) {}
-        return null;
+        WebElement shadowHealed = findCachedInShadow(locator, cached);
+        return shadowHealed != null ? List.of(shadowHealed) : null;
     }
 
     /**
-     * Finds all WebElements matching the given locator. The user's locator is queried first; a
-     * cached heal is consulted as a fallback. {@code findElements} returns an empty list (it does
-     * NOT throw) for a no-match locator, so a zero-match result also falls back to a cached heal —
-     * this is what lets a multi-element method reuse the heal produced by its visibility gate.
-     * @param locator Element locator
+     * A cached healed locator for an element inside a shadow root does not resolve through
+     * {@code driver.findElements}; resolve it through the shadow resolver instead (single lookup,
+     * no wait), so a shadow-DOM heal is reused instead of healed again on every call.
+     */
+    private WebElement findCachedInShadow(By locator, By cached) {
+        try {
+            WebElement el = ShadowDomResolver.findElement(driver, cached);
+            if (el != null) ClickEffectMonitor.markHealed(el, locator, cached);
+            return el;
+        } catch (WebDriverException ignored) {
+            return null;
+        }
+    }
+
+    /**
+     * Finds all WebElements matching the given locator with an explicit action category.
+     *
+     * @param locator  Element locator
+     * @param category Intended action category
      * @return List of found WebElements
      */
-    public List<WebElement> findWebElements(By locator) {
+    public List<WebElement> findWebElements(By locator, ElementCategory category) {
+        return findWebElements(locator, categoryToActionType(category));
+    }
+
+    /**
+     * Finds all WebElements matching the given locator with an explicit action type name.
+     *
+     * @param locator            Element locator
+     * @param explicitActionType Canonical action name
+     * @return List of found WebElements
+     */
+    public List<WebElement> findWebElements(By locator, String explicitActionType) {
         locator = normalizeLocator(locator);
         try {
             List<WebElement> hits = driver.findElements(locator);
@@ -342,7 +486,7 @@ class BaseActions<T extends WebDriver> {
             List<WebElement> cachedHits = findByCachedHeal(locator);
             if (cachedHits != null) return cachedHits;
             StackTraceElement[] stack = Thread.currentThread().getStackTrace();
-            HealOutcome outcome = HEALING_PORT.heal(buildHealingRequest(locator, stack));
+            HealOutcome outcome = CallSiteIntent.heal(HEALING_PORT, buildHealingRequest(locator, stack, explicitActionType));
             if (outcome != null && outcome.reconstructedLocator() != null) {
                 try {
                     return driver.findElements(outcome.reconstructedLocator());
@@ -350,6 +494,18 @@ class BaseActions<T extends WebDriver> {
             }
             return new ArrayList<>();
         }
+    }
+
+    /**
+     * Finds all WebElements matching the given locator. The user's locator is queried first; a
+     * cached heal is consulted as a fallback. {@code findElements} returns an empty list (it does
+     * NOT throw) for a no-match locator, so a zero-match result also falls back to a cached heal —
+     * this is what lets a multi-element method reuse the heal produced by its visibility gate.
+     * @param locator Element locator
+     * @return List of found WebElements
+     */
+    public List<WebElement> findWebElements(By locator) {
+        return findWebElements(locator, (String) null);
     }
 
     /**
@@ -485,6 +641,11 @@ class BaseActions<T extends WebDriver> {
      * @return List of results from applying the mapper function
      */
     <R> List<R> mapSelectOptionsSafely(By locator, Function<WebElement, R> mapper) {
+        // returns values only: a dropdown healed in another frame is read there, then the caller is back in its own frame
+        return inActionScope(() -> mapSelectOptionsInFrame(locator, mapper));
+    }
+
+    private <R> List<R> mapSelectOptionsInFrame(By locator, Function<WebElement, R> mapper) {
         List<R> results = new ArrayList<>();
         int consecutiveFailures = 0;
         final int maxConsecutiveFailures = 3;
@@ -495,7 +656,7 @@ class BaseActions<T extends WebDriver> {
             options = dropDown.getOptions();
         } catch (WebDriverException e) {
             StackTraceElement[] stack = Thread.currentThread().getStackTrace();
-            HealOutcome outcome = HEALING_PORT.heal(buildHealingRequest(locator, stack));
+            HealOutcome outcome = CallSiteIntent.heal(HEALING_PORT, buildHealingRequest(locator, stack));
             if (outcome != null && outcome.element() != null) {
                 try {
                     dropDown = new org.openqa.selenium.support.ui.Select(outcome.element());
@@ -656,8 +817,7 @@ class BaseActions<T extends WebDriver> {
                     int lineNum = frame.getLineNumber();
                     if (lineNum >= 1 && lineNum <= lines.size()) {
                         String callLine = lines.get(lineNum - 1).trim();
-                        java.util.regex.Matcher m = java.util.regex.Pattern.compile(
-                                "(?:this\\.)?([a-zA-Z_][a-zA-Z0-9_]*)").matcher(callLine);
+                        java.util.regex.Matcher m = CALL_LINE_IDENTIFIER.matcher(callLine);
                         while (m.find()) {
                             String candidate = m.group(1);
                             for (int i = Math.min(lineNum - 2, lines.size() - 1); i >= 0; i--) {
@@ -716,6 +876,12 @@ class BaseActions<T extends WebDriver> {
      */
     protected <R> R performAndGetOrDefault(By locator, int timeout, int pollingEvery,
                                             Function<WebElement, R> action, R defaultValue, boolean heal) {
+        // a probe returns a value only: one healed in another frame reads there, then the caller is back in its own frame
+        return inActionScope(() -> performAndGetOrDefaultInFrame(locator, timeout, pollingEvery, action, defaultValue, heal));
+    }
+
+    private <R> R performAndGetOrDefaultInFrame(By locator, int timeout, int pollingEvery,
+                                                Function<WebElement, R> action, R defaultValue, boolean heal) {
         final By resolved = normalizeLocator(locator);
         long deadline = deadlineNanos(timeout);
         final boolean[] everPresent = {false};
@@ -887,20 +1053,27 @@ class BaseActions<T extends WebDriver> {
      */
     private WebElement rawVisibleElement(By locator, long timeoutMillis, int polling) {
         try {
-            return getFluentWaitMillis(timeoutMillis, polling)
-                    .until(ExpectedConditions.visibilityOfElementLocated(locator));
+            return captureOwnHit(locator, getFluentWaitMillis(timeoutMillis, polling)
+                    .until(ExpectedConditions.visibilityOfElementLocated(locator)));
         } catch (TimeoutException te) {
-            WebElement shadowElement = ShadowDomResolver.findVisibleElement(driver, locator, timeoutMillis, polling);
-            if (shadowElement != null) return shadowElement;
+            // one immediate shadow probe within the same deadline (the visibility wait above already used timeoutMillis)
+            WebElement shadowElement = ShadowDomResolver.findVisibleElement(driver, locator, 0L, polling);
+            if (shadowElement != null) return captureOwnHit(locator, shadowElement);
             By cached = HEALING_PORT.getCachedLocator(driver, locator);
             if (cached != null && !cached.equals(locator)) {
                 try {
-                    return getFluentWaitMillis(Math.min(timeoutMillis, CACHED_HEAL_FALLBACK_TIMEOUT_MS), polling)
+                    WebElement healed = getFluentWaitMillis(Math.min(timeoutMillis, CACHED_HEAL_FALLBACK_TIMEOUT_MS), polling)
                             .until(ExpectedConditions.visibilityOfElementLocated(cached));
+                    if (uniqueCachedHit(cached)) {   // as findWebElement: a cached heal that now matches several elements heals afresh
+                        ClickEffectMonitor.markHealed(healed, locator, cached);
+                        return healed;
+                    }
                 } catch (WebDriverException ignored) {}
+                WebElement shadowHealed = findCachedInShadow(locator, cached);
+                if (shadowHealed != null) return shadowHealed;
             }
             List<WebElement> present = driver.findElements(locator);
-            if (!present.isEmpty()) return present.get(0);
+            if (!present.isEmpty()) return captureOwnHit(locator, present.get(0));
             throw new NoSuchElementException("No element located by " + locator, te);
         }
     }
@@ -914,19 +1087,87 @@ class BaseActions<T extends WebDriver> {
      */
     private WebElement rawPresentElement(By locator, long timeoutMillis, int polling) {
         try {
-            return getFluentWaitMillis(timeoutMillis, polling)
-                    .until(ExpectedConditions.presenceOfElementLocated(locator));
+            return captureOwnHit(locator, getFluentWaitMillis(timeoutMillis, polling)
+                    .until(ExpectedConditions.presenceOfElementLocated(locator)));
         } catch (TimeoutException te) {
             WebElement shadowElement = ShadowDomResolver.findElement(driver, locator);
-            if (shadowElement != null) return shadowElement;
+            if (shadowElement != null) return captureOwnHit(locator, shadowElement);
             By cached = HEALING_PORT.getCachedLocator(driver, locator);
             if (cached != null && !cached.equals(locator)) {
                 try {
-                    return getFluentWaitMillis(Math.min(timeoutMillis, CACHED_HEAL_FALLBACK_TIMEOUT_MS), polling)
+                    WebElement healed = getFluentWaitMillis(Math.min(timeoutMillis, CACHED_HEAL_FALLBACK_TIMEOUT_MS), polling)
                             .until(ExpectedConditions.presenceOfElementLocated(cached));
+                    if (uniqueCachedHit(cached)) return healed;
                 } catch (WebDriverException ignored) {}
+                WebElement shadowHealed = findCachedInShadow(locator, cached);
+                if (shadowHealed != null) return shadowHealed;
             }
             throw new NoSuchElementException("No element located by " + locator, te);
+        }
+    }
+
+    private boolean uniqueCachedHit(By cached) {
+        try {
+            return driver.findElements(cached).size() == 1;
+        } catch (WebDriverException e) {
+            return false;
+        }
+    }
+
+    /**
+     * Records the baseline of an element the user's OWN locator just resolved, before the action runs on it (as
+     * {@link #findWebElement(By)} does), so a later heal of this locator starts warm (Tier 1 and the Tier-2 gate use the
+     * baseline). Never called for an element reached through a cached heal. A capture can never fail or block the
+     * action: it is one script round trip after the wait has returned (never inside its polling), skipped for a node already captured moments ago, and any error is ignored.
+     */
+    WebElement captureOwnHit(By locator, WebElement element) {
+        try {
+            BaselineStore.capture(driver, locator, element);
+        } catch (RuntimeException ignored) {
+            // a baseline is an optimisation for a later heal; the action must go on regardless
+        }
+        return element;
+    }
+
+    /**
+     * State query ({@code isElementSelected} / {@code isElementEnabled}): reads the state like {@link #performAndGetOrDefault} without healing,
+     * and when the locator matches nothing, reuses a heal already validated for it in this run (one unambiguous hit only). It never starts
+     * a new heal: a state query is often a polling predicate called before the page renders, and healing on every tick would multiply the
+     * chance of landing on a look-alike. {@code control} maps the element to the one that carries the state (null: no such control).
+     */
+    <R> R stateQueryOrDefault(By locator, int timeout, int pollingEvery, Function<WebElement, R> action, R defaultValue,
+                              java.util.function.UnaryOperator<WebElement> control) {
+        R r = performAndGetOrDefault(locator, timeout, pollingEvery, action, defaultValue, false);
+        if (!java.util.Objects.equals(r, defaultValue)) return r;
+        final By resolved = normalizeLocator(locator);
+        // no validated heal for this locator: nothing to reuse, and no further DOM call (the common case costs nothing extra)
+        By cached;
+        try {
+            cached = HEALING_PORT.getCachedLocator(driver, resolved);
+        } catch (WebDriverException e) {
+            return r;
+        }
+        if (cached == null || cached.equals(resolved)) return r;
+        // presence checks run with the test's implicit wait suspended: a missing element must not block for the implicit timeout
+        java.time.Duration implicitWait = null;
+        try {
+            try {
+                implicitWait = driver.manage().timeouts().getImplicitWaitTimeout();
+                if (!implicitWait.isZero()) driver.manage().timeouts().implicitlyWait(java.time.Duration.ZERO);
+            } catch (WebDriverException | UnsupportedOperationException ignored) {
+                implicitWait = null;
+            }
+            if (!driver.findElements(resolved).isEmpty()) return r;     // present, and its state is the answer
+            List<WebElement> hits = driver.findElements(cached);
+            if (hits.size() != 1) return r;
+            WebElement el = control.apply(hits.get(0));
+            return el == null ? r : action.apply(el);
+        } catch (WebDriverException e) {
+            return r;
+        } finally {
+            if (implicitWait != null && !implicitWait.isZero()) {
+                try { driver.manage().timeouts().implicitlyWait(implicitWait); } catch (WebDriverException ignored) { }
+            }
         }
     }
 
@@ -936,8 +1177,10 @@ class BaseActions<T extends WebDriver> {
      */
     private WebElement healOnce(By locator) {
         StackTraceElement[] stack = Thread.currentThread().getStackTrace();
-        HealOutcome outcome = HEALING_PORT.heal(buildHealingRequest(locator, stack));
-        return outcome != null ? outcome.element() : null;
+        HealOutcome outcome = CallSiteIntent.heal(HEALING_PORT, buildHealingRequest(locator, stack));
+        if (outcome == null || outcome.element() == null) return null;
+        ClickEffectMonitor.markHealed(outcome.element(), locator, outcome.reconstructedLocator());
+        return outcome.element();
     }
 
     /**
@@ -967,8 +1210,44 @@ class BaseActions<T extends WebDriver> {
         return false;
     }
 
+    /**
+     * Runs a value-returning or void interaction in the action scope: when a heal during it is found in another document of the page
+     * (a frame), the interaction runs there and the driver returns to the caller's frame afterwards, also on failure. Element-returning
+     * APIs (findWebElement, element-returning waits) do not use it: the driver stays where the returned element lives.
+     */
+    <R> R inActionScope(java.util.function.Supplier<R> body) {
+        CallSiteIntent.enterAction();
+        try {
+            return body.get();
+        } finally {
+            CallSiteIntent.exitAction(driver);
+        }
+    }
+
+    void inActionScopeRun(Runnable body) {
+        CallSiteIntent.enterAction();
+        try {
+            body.run();
+        } finally {
+            CallSiteIntent.exitAction(driver);
+        }
+    }
+
+    /** Identifiers on a call-site source line (field-name resolution); compiled once. */
+    private static final java.util.regex.Pattern CALL_LINE_IDENTIFIER = java.util.regex.Pattern.compile("(?:this\\.)?([a-zA-Z_][a-zA-Z0-9_]*)");
+
     void performWithStaleRetry(By locator, int timeout, int polling,
                                          Consumer<WebElement> action) {
+        // an action healed inside a child frame runs there; afterwards the caller is back in its own frame
+        CallSiteIntent.enterAction();
+        try {
+            performWithStaleRetryInFrame(locator, timeout, polling, action);
+        } finally {
+            CallSiteIntent.exitAction(driver);
+        }
+    }
+
+    private void performWithStaleRetryInFrame(By locator, int timeout, int polling, Consumer<WebElement> action) {
         locator = normalizeLocator(locator);
         long deadline = deadlineNanos(timeout);
         WebDriverException lastException = null;
@@ -1067,6 +1346,16 @@ class BaseActions<T extends WebDriver> {
      */
     <R> R performAndGet(By locator, int timeout, int polling,
                                    Function<WebElement, R> action, boolean requireVisibility) {
+        // a read healed inside a child frame runs there; afterwards the caller is back in its own frame
+        CallSiteIntent.enterAction();
+        try {
+            return performAndGetInFrame(locator, timeout, polling, action, requireVisibility);
+        } finally {
+            CallSiteIntent.exitAction(driver);
+        }
+    }
+
+    private <R> R performAndGetInFrame(By locator, int timeout, int polling, Function<WebElement, R> action, boolean requireVisibility) {
         locator = normalizeLocator(locator);
         long deadline = deadlineNanos(timeout);
         WebDriverException lastException = null;

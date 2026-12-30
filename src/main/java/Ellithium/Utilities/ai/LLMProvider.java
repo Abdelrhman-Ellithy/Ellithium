@@ -49,6 +49,15 @@ public interface LLMProvider {
     }
 
     /**
+     * Sends a Tier-3 healing request whose answer must be the strict decision object
+     * {@code {"decision": "SELECT" | "ABSTAIN", "candidateIndex": integer | null, "reason": string}}. Providers that support
+     * schema-constrained output override this; the default sends the same prompts through {@link #ask(String, String)}.
+     */
+    default String askStructured(String systemPrompt, String userPrompt) {
+        return ask(systemPrompt, userPrompt);
+    }
+
+    /**
      * Identifies the name or version of the underlying model.
      *
      * @return The model identifier (e.g., "gpt-4o", "llama-3-8b", "deepseek-v2")

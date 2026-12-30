@@ -12,7 +12,7 @@ public class LLMProviderFactory {
      * OpenAI-compatible format which supports Qwen, DeepSeek, Groq, ChatGPT, and local LLMs.
      */
     public static LLMProvider createProvider() {
-        String providerName = AIConfigLoader.getLlmProviderName().trim().toLowerCase();
+        String providerName = AIConfigLoader.getLlmProviderName().trim().toLowerCase(java.util.Locale.ROOT);
         String baseUrl = AIConfigLoader.getLlmBaseUrl();
         String apiKey = AIConfigLoader.getLlmApiKey();
         String model = AIConfigLoader.getLlmModel();
@@ -26,7 +26,7 @@ public class LLMProviderFactory {
 
     static LLMProvider createProvider(String providerName, String baseUrl, String apiKey,
                                       String model, String providerClass) {
-        String name = providerName == null ? "" : providerName.trim().toLowerCase();
+        String name = providerName == null ? "" : providerName.trim().toLowerCase(java.util.Locale.ROOT);
 
         if (apiKey == null || apiKey.isEmpty()) {
             if ("local".equals(name)) {

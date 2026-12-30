@@ -1,5 +1,6 @@
 package Ellithium.Utilities.interactions;
 
+import Ellithium.core.ai.healing.SemanticLocatorResolver.ElementCategory;
 import Ellithium.core.logging.LogLevel;
 import Ellithium.core.reporting.Reporter;
 import org.openqa.selenium.*;
@@ -20,6 +21,97 @@ public class ElementActions<T extends WebDriver> extends BaseActions<T> {
     }
 
     /**
+     * Finds a single WebElement with an explicit semantic action category.
+     * When self-healing is triggered, this guarantees the healer operates with the exact
+     * semantic intent (e.g., CLICK, TYPE, SELECT, READ, CHECK, WAIT).
+     *
+     * @param locator  Element locator
+     * @param category Intended action category
+     * @return The found or healed WebElement
+     */
+    public WebElement findWebElement(By locator, ElementCategory category) {
+        return super.findWebElement(requireLocator(locator), category);
+    }
+
+    /**
+     * Finds a single WebElement with an explicit action method name (e.g. "clickOnElement", "sendData").
+     *
+     * @param locator            Element locator
+     * @param explicitActionType Canonical action name
+     * @return The found or healed WebElement
+     */
+    public WebElement findWebElement(By locator, String explicitActionType) {
+        return super.findWebElement(requireLocator(locator), explicitActionType);
+    }
+
+    /**
+     * Finds all WebElements matching the given locator with an explicit action category.
+     *
+     * @param locator  Element locator
+     * @param category Intended action category
+     * @return List of found or healed WebElements
+     */
+    public List<WebElement> findWebElements(By locator, ElementCategory category) {
+        return super.findWebElements(requireLocator(locator), category);
+    }
+
+    /**
+     * Finds all WebElements matching the given locator with an explicit action type name.
+     *
+     * @param locator            Element locator
+     * @param explicitActionType Canonical action name
+     * @return List of found or healed WebElements
+     */
+    public List<WebElement> findWebElements(By locator, String explicitActionType) {
+        return super.findWebElements(requireLocator(locator), explicitActionType);
+    }
+
+    /**
+     * Finds a WebElement intended for click interactions (button, link, menu item, toggle).
+     * Automatically prioritizes clickable semantic strategies in Tier 1 and appends
+     * click intent tokens in Tier 2 ONNX bi-encoder queries.
+     *
+     * @param locator Element locator
+     * @return Clickable WebElement
+     */
+    public WebElement findClickableElement(By locator) {
+        return findWebElement(locator, ElementCategory.CLICK);
+    }
+
+    /**
+     * Finds a WebElement intended for text input (input, textarea, contenteditable).
+     * Automatically prioritizes input strategies in Tier 1, appends typing intent tokens
+     * in Tier 2 ONNX bi-encoder queries, and applies text-control unwrapping.
+     *
+     * @param locator Element locator
+     * @return Text input WebElement
+     */
+    public WebElement findInputElement(By locator) {
+        return findWebElement(locator, ElementCategory.TYPE);
+    }
+
+    /**
+     * Finds a WebElement intended for text extraction or inspection (headings, labels, table cells).
+     * Automatically targets readable DOM nodes and text containers.
+     *
+     * @param locator Element locator
+     * @return Readable WebElement
+     */
+    public WebElement findReadableElement(By locator) {
+        return findWebElement(locator, ElementCategory.READ);
+    }
+
+    /**
+     * Finds a WebElement intended for dropdown / select interaction.
+     *
+     * @param locator Element locator
+     * @return Select dropdown WebElement
+     */
+    public WebElement findSelectableElement(By locator) {
+        return findWebElement(locator, ElementCategory.SELECT);
+    }
+
+    /**
      * Sends text data to an element after waiting for it to be visible.
      * @param locator Element locator
      * @param data Text to send
@@ -28,7 +120,13 @@ public class ElementActions<T extends WebDriver> extends BaseActions<T> {
      */
     public void sendData(By locator, String data, int timeout, int pollingEvery) {
         requireLocator(locator);
-        performWithStaleRetry(locator, timeout, pollingEvery, el -> { el.clear(); el.sendKeys(data); });
+        // the kind of value typed (never the value) helps a heal without a baseline find the right field; no extra stack frame
+        java.util.Map<String, Object> outer = CallSiteIntent.push(CallSiteIntent.entry(CallSiteIntent.PAYLOAD_KIND, CallSiteIntent.payloadKind(data)));
+        try {
+            performWithStaleRetry(locator, timeout, pollingEvery, el -> { el.clear(); el.sendKeys(data); });
+        } finally {
+            CallSiteIntent.restore(outer);
+        }
     }
 
     /**
@@ -51,7 +149,8 @@ public class ElementActions<T extends WebDriver> extends BaseActions<T> {
      */
     public void clickOnElement(By locator, int timeout, int pollingEvery) {
         requireLocator(locator);
-        performWithStaleRetry(locator, timeout, pollingEvery, WebElement::click);
+        By key = normalizeLocator(locator);
+        performWithStaleRetry(locator, timeout, pollingEvery, el -> ClickEffectMonitor.click(driver, key, el));
     }
 
     /**
@@ -76,8 +175,10 @@ public class ElementActions<T extends WebDriver> extends BaseActions<T> {
     public List<String> getTextFromMultipleElements(By locator, int timeout, int pollingEvery) {
         requireLocator(locator);
         Reporter.log("Getting text from multiple elements located: ", LogLevel.INFO_BLUE, locator.toString());
-        waitForVisibilityAndFindElements(locator, timeout, pollingEvery);
-        return mapElementsSafely(locator, WebElement::getText);
+        return inActionScope(() -> {
+            waitForVisibilityAndFindElements(locator, timeout, pollingEvery);
+            return mapElementsSafely(locator, WebElement::getText);
+        });
     }
 
     /**
@@ -91,8 +192,10 @@ public class ElementActions<T extends WebDriver> extends BaseActions<T> {
     public List<String> getAttributeFromMultipleElements(By locator, String attribute, int timeout, int pollingEvery) {
         requireLocator(locator);
         Reporter.log("Getting Attribute from multiple elements located: ", LogLevel.INFO_BLUE, locator.toString());
-        waitForVisibilityAndFindElements(locator, timeout, pollingEvery);
-        return mapElementsSafely(locator, el -> el.getDomAttribute(attribute));
+        return inActionScope(() -> {
+            waitForVisibilityAndFindElements(locator, timeout, pollingEvery);
+            return mapElementsSafely(locator, el -> el.getDomAttribute(attribute));
+        });
     }
     /**
      * Gets the value of a property from multiple elements.
@@ -105,8 +208,10 @@ public class ElementActions<T extends WebDriver> extends BaseActions<T> {
     public List<String> getPropertyFromMultipleElements(By locator, String property, int timeout, int pollingEvery) {
         requireLocator(locator);
         Reporter.log("Getting Property from multiple elements located: ", LogLevel.INFO_BLUE, locator.toString());
-        waitForVisibilityAndFindElements(locator, timeout, pollingEvery);
-        return mapElementsSafely(locator, el -> el.getDomProperty(property));
+        return inActionScope(() -> {
+            waitForVisibilityAndFindElements(locator, timeout, pollingEvery);
+            return mapElementsSafely(locator, el -> el.getDomProperty(property));
+        });
     }
 
     /**
@@ -117,9 +222,11 @@ public class ElementActions<T extends WebDriver> extends BaseActions<T> {
      */
     public void clickOnMultipleElements(By locator, int timeout, int pollingEvery) {
         requireLocator(locator);
-        waitForVisibilityAndFindElements(locator, timeout, pollingEvery);
-        Reporter.log("Clicking on multiple elements located: ", LogLevel.INFO_BLUE, locator.toString());
-        forEachElementSafely(locator, WebElement::click);
+        inActionScopeRun(() -> {
+            waitForVisibilityAndFindElements(locator, timeout, pollingEvery);
+            Reporter.log("Clicking on multiple elements located: ", LogLevel.INFO_BLUE, locator.toString());
+            forEachElementSafely(locator, WebElement::click);
+        });
     }
 
     /**
@@ -133,7 +240,12 @@ public class ElementActions<T extends WebDriver> extends BaseActions<T> {
     public String getAttributeValue(By locator, String attribute, int timeout, int pollingEvery) {
         requireLocator(locator);
         Reporter.log("Getting Attribute: '" + attribute + "' from Element: " + locator.toString(), LogLevel.INFO_BLUE);
-        return performAndGet(locator, timeout, pollingEvery, el -> el.getDomAttribute(attribute), false);
+        java.util.Map<String, Object> outer = CallSiteIntent.push(CallSiteIntent.entry(CallSiteIntent.ATTRIBUTE, attribute));
+        try {
+            return performAndGet(locator, timeout, pollingEvery, el -> el.getDomAttribute(attribute), false);
+        } finally {
+            CallSiteIntent.restore(outer);
+        }
     }
 
     /**
@@ -514,7 +626,8 @@ public class ElementActions<T extends WebDriver> extends BaseActions<T> {
     public boolean isElementEnabled(By locator, int timeout, int pollingEvery) {
         requireLocator(locator);
         Reporter.log("Element is enabled check: " + locator, LogLevel.INFO_BLUE);
-        return performAndGetOrDefault(locator, timeout, pollingEvery, WebElement::isEnabled, false);
+        // a missing locator may reuse a heal already made for it in this run; a state query never starts a new heal
+        return stateQueryOrDefault(locator, timeout, pollingEvery, WebElement::isEnabled, false, this::enablableControl);
     }
 
     /**
@@ -546,7 +659,8 @@ public class ElementActions<T extends WebDriver> extends BaseActions<T> {
     public boolean isElementSelected(By locator, int timeout, int pollingEvery) {
         requireLocator(locator);
         Reporter.log("Element is selected check: " + locator, LogLevel.INFO_BLUE);
-        return performAndGetOrDefault(locator, timeout, pollingEvery, WebElement::isSelected, false);
+        // a missing locator may reuse a heal already made for it in this run (read on the native control); never a new heal
+        return stateQueryOrDefault(locator, timeout, pollingEvery, WebElement::isSelected, false, this::nativeSelectable);
     }
 
     /**
@@ -775,5 +889,29 @@ public class ElementActions<T extends WebDriver> extends BaseActions<T> {
      */
     public boolean isTextEqual(By locator, String expected) {
         return isTextEqual(locator, expected, WaitManager.getDefaultTimeout(), WaitManager.getDefaultPollingTime());
+    }
+
+    private static final String NATIVE_SELECTABLE_JS = Ellithium.core.ai.internal.BrowserScripts.SELECTABLE_CONTROL_JS;
+
+    private static final String ENABLABLE_JS = Ellithium.core.ai.internal.BrowserScripts.ENABLABLE_CONTROL_JS;
+
+    /** The control whose enabled state isEnabled() reports (a wrapper resolves to its single control), or null when there is none. */
+    private WebElement enablableControl(WebElement el) {
+        try {
+            Object r = ((org.openqa.selenium.JavascriptExecutor) driver).executeScript(ENABLABLE_JS, el);
+            return r instanceof WebElement w ? w : null;
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    /** The native control (option, checkbox, radio) whose selection state isSelected() reports, or null when there is none. */
+    private WebElement nativeSelectable(WebElement el) {
+        try {
+            Object r = ((org.openqa.selenium.JavascriptExecutor) driver).executeScript(NATIVE_SELECTABLE_JS, el);
+            return r instanceof WebElement w ? w : null;
+        } catch (RuntimeException e) {
+            return null;
+        }
     }
 }

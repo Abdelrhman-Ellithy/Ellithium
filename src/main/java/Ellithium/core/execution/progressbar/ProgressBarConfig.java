@@ -21,6 +21,18 @@ public final class ProgressBarConfig {
 
     private ProgressBarConfig() {}
 
+    /** Config-file values per (file, key): the bar asks on every render, the file was re-read each time (system properties stay live). */
+    private static final java.util.concurrent.ConcurrentHashMap<String, java.util.Optional<String>> FILE_VALUES =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
+    private static String fileValue(String key) {
+        String configPath = ConfigContext.getConfigFilePath();
+        if (configPath == null) return null;
+        return FILE_VALUES.computeIfAbsent(configPath + "|" + key, k ->
+                java.util.Optional.ofNullable(PropertyHelper.keyExists(configPath, key)
+                        ? PropertyHelper.getDataFromProperties(configPath, key) : null)).orElse(null);
+    }
+
     /**
      * Checks if the test progress bar is enabled.
      * Defaults to true unless explicitly disabled.
@@ -30,11 +42,8 @@ public final class ProgressBarConfig {
         if (sys != null && !sys.isBlank()) {
             return Boolean.parseBoolean(sys);
         }
-        String configPath = ConfigContext.getConfigFilePath();
-        if (configPath != null && PropertyHelper.keyExists(configPath, KEY_ENABLED)) {
-            return Boolean.parseBoolean(PropertyHelper.getDataFromProperties(configPath, KEY_ENABLED));
-        }
-        return true;
+        String fromFile = fileValue(KEY_ENABLED);
+        return fromFile == null || Boolean.parseBoolean(fromFile);
     }
 
     /**
@@ -46,11 +55,8 @@ public final class ProgressBarConfig {
         if (sys != null && !sys.isBlank()) {
             return Boolean.parseBoolean(sys);
         }
-        String configPath = ConfigContext.getConfigFilePath();
-        if (configPath != null && PropertyHelper.keyExists(configPath, KEY_WINDOW_TITLE_ENABLED)) {
-            return Boolean.parseBoolean(PropertyHelper.getDataFromProperties(configPath, KEY_WINDOW_TITLE_ENABLED));
-        }
-        return true;
+        String fromFile = fileValue(KEY_WINDOW_TITLE_ENABLED);
+        return fromFile == null || Boolean.parseBoolean(fromFile);
     }
 
     /**
@@ -63,12 +69,10 @@ public final class ProgressBarConfig {
             String val = sys.trim();
             return "in_place".equalsIgnoreCase(val) || "in-place".equalsIgnoreCase(val);
         }
-        String configPath = ConfigContext.getConfigFilePath();
-        if (configPath != null && PropertyHelper.keyExists(configPath, KEY_MODE)) {
-            String val = PropertyHelper.getDataFromProperties(configPath, KEY_MODE).trim();
-            return "in_place".equalsIgnoreCase(val) || "in-place".equalsIgnoreCase(val);
-        }
-        return false;
+        String fromFile = fileValue(KEY_MODE);
+        if (fromFile == null) return false;
+        String val = fromFile.trim();
+        return "in_place".equalsIgnoreCase(val) || "in-place".equalsIgnoreCase(val);
     }
 
     /**

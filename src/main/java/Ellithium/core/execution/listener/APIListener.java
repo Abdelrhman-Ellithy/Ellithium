@@ -33,6 +33,15 @@ public class APIListener implements Filter {
             "license", "bearer", "basic", "username", "user", "login", "pass"
     ));
 
+    private static final String MASK = "********";
+
+    static boolean isSecretHeader(String name) {
+        if (name == null) return false;
+        String n = name.toLowerCase(java.util.Locale.ROOT);
+        return n.contains("cookie") || n.contains("authorization") || n.contains("session")
+                || Ellithium.core.ai.security.PIIBoundary.isSensitiveFieldName(n);
+    }
+
     public static Set<String> getSensitiveFields() {
         return java.util.Collections.unmodifiableSet(SENSITIVE_FIELDS);
     }
@@ -99,7 +108,7 @@ public class APIListener implements Filter {
             }
             String key = param.substring(0, eq);
             String value = param.substring(eq + 1);
-            boolean sensitive = SENSITIVE_FIELDS.contains(key.toLowerCase());
+            boolean sensitive = SENSITIVE_FIELDS.contains(key.toLowerCase(java.util.Locale.ROOT));   // tr-TR: "TOKEN" must still match
             masked.append(key).append('=').append(sensitive ? "********" : obfuscateData(value));
         }
         return obfuscateData(base) + "?" + masked;
@@ -109,7 +118,7 @@ public class APIListener implements Filter {
         JsonObject result = new JsonObject();
         for (String key : json.keySet()) {
             JsonElement value = json.get(key);
-            if (SENSITIVE_FIELDS.contains(key.toLowerCase())) {
+            if (SENSITIVE_FIELDS.contains(key.toLowerCase(java.util.Locale.ROOT))) {
                 result.addProperty(key, "********");
             } else if (value != null && value.isJsonObject()) {
                 result.add(key, obfuscateJson(value.getAsJsonObject()));
@@ -149,12 +158,12 @@ public class APIListener implements Filter {
             Map<String, String> cookieMap = (Map<String, String>) cookies;
             if (cookieMap.isEmpty()) return "No Cookies";
             for (Map.Entry<String, String> entry : cookieMap.entrySet()) {
-                json.addProperty(entry.getKey(), entry.getValue());
+                json.addProperty(entry.getKey(), MASK);   // cookie values are session secrets: names only
             }
         } else if (cookies instanceof Cookies cookieObj) {
             if (cookieObj.asList().isEmpty()) return "No Cookies";
             for (Cookie cookie : cookieObj.asList()) {
-                json.addProperty(cookie.getName(), cookie.getValue());
+                json.addProperty(cookie.getName(), MASK);
             }
         }
         return obfuscateJson(json).toString();
@@ -163,7 +172,9 @@ public class APIListener implements Filter {
     JsonObject headersToJson(Headers headers) {
         JsonObject json = new JsonObject();
         for (Header header : headers.asList()) {
-            json.addProperty(header.getName(), header.getValue());
+            // auth and cookie headers by pattern (X-API-Key, X-Auth-Token, Proxy-Authorization, Cookie, Set-Cookie ...): the key set
+            // below only matches whole names
+            json.addProperty(header.getName(), isSecretHeader(header.getName()) ? MASK : header.getValue());
         }
         return obfuscateJson(json);
     }

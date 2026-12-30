@@ -73,10 +73,12 @@ src/test/resources/TestData/*
 src/test/resources/TestData/DB-Info.json
 src/test/resources/TestData/Items and Prices.xlsx
 src/main/resources/Ellithium-ai-model
+src/main/resources/ai/
+src/main/resources/ai/model/
 src/main/resources/native
 src/test/resources/TestData/MobileApps/browserstack.json
-.claude/
 Test-Output/Reports/healing-report.md
+Test-Output/Reports/healing-report.json
 src/test/resources/TestData/samename.jar
 src/main/resources/properties/allure.properties
 selenium-docs.md
@@ -84,3 +86,4 @@ ellithium-ai-mappings.json*
 BREAKING_IMPROVEMENTS.md
 scratch/
 .agents/
+Test-Output/UpdateChecker/checker.json

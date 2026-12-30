@@ -268,6 +268,12 @@ public class BrowserSetUpTest {
         Assert.assertEquals(merged.getCapability("project:env"), "prod");
     }
 
+    @Test
+    public void firefox_frameworkCapabilities_webSocketUrlSetTrue() throws Exception {
+        Assert.assertEquals(defaultFirefoxOpts().getCapability("webSocketUrl"), true,
+                "Framework must set webSocketUrl=true for Firefox BiDi support");
+    }
+
     // ── Edge: uses --inPrivate, not --incognito ───────────────────────────
 
     @Test

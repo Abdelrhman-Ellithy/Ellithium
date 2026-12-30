@@ -225,6 +225,15 @@ public final class ShadowDomResolver {
      */
     public static WebElement findVisibleElement(WebDriver driver, By locator, long timeoutMillis, int pollingEveryMs) {
         if (!isSupported(driver) || locator == null) return null;
+        if (timeoutMillis <= 0) {
+            // a single immediate probe: no polling sleep when there is no time budget left
+            try {
+                WebElement el = findElement(driver, locator);
+                return (el != null && isDisplayedSafe(el)) ? el : null;
+            } catch (Exception ignored) {
+                return null;
+            }
+        }
         long deadline = System.currentTimeMillis() + Math.max(50L, timeoutMillis);
         int poll = Math.max(50, pollingEveryMs);
 
@@ -298,32 +307,99 @@ public final class ShadowDomResolver {
             }
         }
 
-        // Strategy C: Pure native scan of candidate elements in current DOM using host.getShadowRoot()
+        // Strategy C: the shadow roots of the first elements of the document (bounded, same order as before)
         if (!cssSelector.contains(">>>")) {
+            List<WebElement> scanned = scanShadowRoots(driver, cssSelector, firstOnly);
+            if (scanned != null) {
+                results.addAll(scanned);
+                return results;
+            }
             try {
                 By cssBy = By.cssSelector(cssSelector);
-                List<WebElement> candidates = driver.findElements(By.cssSelector("*"));
+                List<WebElement> candidates = firstElementsInDocumentOrder(driver, MAX_SHADOW_HOST_CHECKS);
                 int checked = 0;
-                final int maxNativeChecks = 150; // Bound pure native calls to prevent wire latency
 
                 for (WebElement candidate : candidates) {
-                    if (checked++ >= maxNativeChecks) break;
-                    try {
-                        SearchContext shadow = candidate.getShadowRoot();
-                        if (shadow != null) {
-                            List<WebElement> found = shadow.findElements(cssBy);
-                            if (!found.isEmpty()) {
-                                results.addAll(found);
-                                if (firstOnly) return results;
-                            }
-                        }
-                    } catch (NoSuchShadowRootException | UnsupportedOperationException ignored) {
-                    } catch (Exception ignored) {}
+                    if (checked++ >= MAX_SHADOW_HOST_CHECKS) break;
+                    if (probeNativeShadow(candidate, cssBy, results) && firstOnly) return results;
                 }
             } catch (Exception ignored) {}
         }
 
         return results;
+    }
+
+    private static final int MAX_SHADOW_HOST_CHECKS = 150; // bound on the elements whose shadow root is searched
+
+    /** Matches of {@code cssBy} in {@code host}'s shadow root (any mode the driver exposes) added to {@code out}; true when any. */
+    private static boolean probeNativeShadow(WebElement host, By cssBy, List<WebElement> out) {
+        try {
+            SearchContext shadow = host.getShadowRoot();
+            if (shadow != null) {
+                List<WebElement> found = shadow.findElements(cssBy);
+                if (!found.isEmpty()) {
+                    out.addAll(found);
+                    return true;
+                }
+            }
+        } catch (NoSuchShadowRootException | UnsupportedOperationException ignored) {
+        } catch (Exception ignored) {}
+        return false;
+    }
+
+    /**
+     * One script over the first {@link #MAX_SHADOW_HOST_CHECKS} elements: matches inside OPEN shadow roots, in document order, plus
+     * the custom elements without an open root (the only hosts that can hide a closed root in practice) for a native probe.
+     */
+    static final String SHADOW_SCAN_SCRIPT =
+            "var css=arguments[0],first=arguments[1],lim=arguments[2];"
+            + "var els=Array.prototype.slice.call(document.querySelectorAll('*'),0,lim),hits=[],probe=[];"
+            + "for(var i=0;i<els.length;i++){var e=els[i],r=e.shadowRoot;"
+            + "if(r){var f=r.querySelectorAll(css);if(f.length){for(var k=0;k<f.length;k++)hits.push(f[k]);if(first)return [hits,probe];}}"
+            + "else if(e.tagName.indexOf('-')>0)probe.push(e);}"
+            + "return [hits,probe];";
+
+    /**
+     * Shadow-root search in one round trip for open roots, then a native probe of custom elements only (closed roots). Returns
+     * null when the script cannot run (no JavaScript, invalid selector for querySelectorAll): the caller then scans natively.
+     */
+    @SuppressWarnings("unchecked")
+    private static List<WebElement> scanShadowRoots(WebDriver driver, String cssSelector, boolean firstOnly) {
+        if (!(driver instanceof JavascriptExecutor js)) return null;
+        List<?> r;
+        try {
+            Object raw = js.executeScript(SHADOW_SCAN_SCRIPT, cssSelector, firstOnly, MAX_SHADOW_HOST_CHECKS);
+            if (!(raw instanceof List<?> l) || l.size() != 2) return null;
+            r = l;
+        } catch (Exception e) {
+            return null;
+        }
+        List<WebElement> out = new ArrayList<>();
+        if (r.get(0) instanceof List<?> hits) for (Object h : hits) if (h instanceof WebElement w) out.add(w);
+        if (firstOnly && !out.isEmpty()) return out;
+        if (r.get(1) instanceof List<?> probe && !probe.isEmpty()) {
+            By cssBy = By.cssSelector(cssSelector);
+            for (Object h : probe) {
+                if (h instanceof WebElement host && probeNativeShadow(host, cssBy, out) && firstOnly) return out;
+            }
+        }
+        return out;
+    }
+
+    /**
+     * The first {@code limit} elements of {@code findElements(By.cssSelector("*"))} — same elements, same document order —
+     * without transferring a reference for every element of the page; falls back to the full lookup without JavaScript.
+     */
+    @SuppressWarnings("unchecked")
+    private static List<WebElement> firstElementsInDocumentOrder(WebDriver driver, int limit) {
+        if (driver instanceof JavascriptExecutor js) {
+            try {
+                Object r = js.executeScript(
+                        "return Array.prototype.slice.call(document.querySelectorAll('*'), 0, arguments[0]);", limit);
+                if (r instanceof List<?> list) return (List<WebElement>) list;
+            } catch (Exception ignored) { /* fall back to the native lookup */ }
+        }
+        return driver.findElements(By.cssSelector("*"));
     }
 
     static WebElement findDeepJsElement(WebDriver driver, By locator) {
@@ -392,7 +468,11 @@ public final class ShadowDomResolver {
         StringBuilder sb = new StringBuilder(val.length());
         for (int i = 0; i < val.length(); i++) {
             char c = val.charAt(i);
-            if (Character.isLetterOrDigit(c) || c == '_' || c == '-') {
+            // CSS identifiers cannot start with a digit, or with "-" + digit: such a digit is written as a hex escape (as CSS.escape)
+            boolean leadingDigit = Character.isDigit(c) && (i == 0 || (i == 1 && val.charAt(0) == '-'));
+            if (leadingDigit) {
+                sb.append('\\').append(Integer.toHexString(c)).append(' ');
+            } else if (Character.isLetterOrDigit(c) || c == '_' || (c == '-' && !(i == 0 && val.length() == 1))) {
                 sb.append(c);
             } else {
                 sb.append('\\').append(c);
@@ -401,9 +481,17 @@ public final class ShadowDomResolver {
         return sb.toString();
     }
 
+    /** A value inside a single-quoted CSS string: backslash first, then the quote (a lone backslash changed the selector). */
     private static String escapeQuotes(String val) {
-        return val.replace("'", "\\'");
+        return val.replace("\\", "\\\\").replace("'", "\\'");
     }
+
+    // simple XPath shapes converted to CSS for the shadow search: compiled once (same regexes as before)
+    private static final Pattern XP_TAG_ONLY = Pattern.compile("^[a-zA-Z0-9*_-]+$");
+    private static final Pattern XP_ID = Pattern.compile("^([a-zA-Z0-9*_-]*)\\[@id=['\"]([^'\"]+)['\"]\\]$");
+    private static final Pattern XP_CLASS = Pattern.compile("^([a-zA-Z0-9*_-]*)\\[@class=['\"]([^'\"]+)['\"]\\]$");
+    private static final Pattern XP_ATTR = Pattern.compile("^([a-zA-Z0-9*_-]*)\\[@([a-zA-Z0-9_-]+)=['\"]([^'\"]+)['\"]\\]$");
+    private static final Pattern XP_CONTAINS = Pattern.compile("^([a-zA-Z0-9*_-]*)\\[contains\\(@([a-zA-Z0-9_-]+),\\s*['\"]([^'\"]+)['\"]\\)\\]$");
 
     static String convertSimpleXpathToCss(String xpath) {
         if (xpath == null || xpath.isEmpty()) return null;
@@ -413,25 +501,25 @@ public final class ShadowDomResolver {
         else if (trimmed.startsWith("./")) trimmed = trimmed.substring(2);
         else if (trimmed.startsWith("/")) trimmed = trimmed.substring(1);
 
-        if (trimmed.matches("^[a-zA-Z0-9*_-]+$")) {
+        if (XP_TAG_ONLY.matcher(trimmed).matches()) {
             return "*".equals(trimmed) ? null : trimmed;
         }
-        Matcher mId = Pattern.compile("^([a-zA-Z0-9*_-]*)\\[@id=['\"]([^'\"]+)['\"]\\]$").matcher(trimmed);
+        Matcher mId = XP_ID.matcher(trimmed);
         if (mId.matches()) {
             String tag = "*".equals(mId.group(1)) ? "" : mId.group(1);
             return tag + "#" + escapeCssIdent(mId.group(2));
         }
-        Matcher mClass = Pattern.compile("^([a-zA-Z0-9*_-]*)\\[@class=['\"]([^'\"]+)['\"]\\]$").matcher(trimmed);
+        Matcher mClass = XP_CLASS.matcher(trimmed);
         if (mClass.matches()) {
             String tag = "*".equals(mClass.group(1)) ? "" : mClass.group(1);
             return tag + "." + escapeCssIdent(mClass.group(2));
         }
-        Matcher mAttr = Pattern.compile("^([a-zA-Z0-9*_-]*)\\[@([a-zA-Z0-9_-]+)=['\"]([^'\"]+)['\"]\\]$").matcher(trimmed);
+        Matcher mAttr = XP_ATTR.matcher(trimmed);
         if (mAttr.matches()) {
             String tag = "*".equals(mAttr.group(1)) ? "" : mAttr.group(1);
             return tag + "[" + mAttr.group(2) + "='" + escapeQuotes(mAttr.group(3)) + "']";
         }
-        Matcher mContains = Pattern.compile("^([a-zA-Z0-9*_-]*)\\[contains\\(@([a-zA-Z0-9_-]+),\\s*['\"]([^'\"]+)['\"]\\)\\]$").matcher(trimmed);
+        Matcher mContains = XP_CONTAINS.matcher(trimmed);
         if (mContains.matches()) {
             String tag = "*".equals(mContains.group(1)) ? "" : mContains.group(1);
             return tag + "[" + mContains.group(2) + "*='" + escapeQuotes(mContains.group(3)) + "']";

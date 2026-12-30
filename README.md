@@ -1,6 +1,7 @@
 <img referrerpolicy="no-referrer-when-downgrade" src="https://static.scarf.sh/a.png?x-pxid=8a702946-9899-4a56-895b-82f8261a3c9a" width="0" height="0" style="display:none;" />
 
 # 🌀 Ellithium
+
 <table border="0" align="center">
   <tr>
     <td colspan="3" align="center">
@@ -30,10 +31,9 @@
   </tr>
 </table>
 
-
 ## 🌀 Unified Test Automation Framework for Web, Mobile, API, SQL and NoSQL DBs Testing🚀
 
-**Ellithium** is a Unified powerful, flexible, and scalable test automation framework designed to streamline and enhance the testing process. Leveraging tools such as **TestNG**, **Cucumber**, **Rest Assured**, and others, it provides an end-to-end solution for automated testing. With support for **BDD**, **cross-browser testing**, **parallel execution**, **headless testing**, and detailed **Allure reporting**, Ellithium aims to make your test automation faster, more reliable, and easier to maintain.  
+**Ellithium** is a Unified powerful, flexible, and scalable test automation framework designed to streamline and enhance the testing process. Leveraging tools such as **TestNG**, **Cucumber**, **Rest Assured**, and others, it provides an end-to-end solution for automated testing. With support for **BDD**, **cross-browser testing**, **parallel execution**, **headless testing**, and detailed **Allure reporting**, Ellithium aims to make your test automation faster, more reliable, and easier to maintain.
 
 <table border="0">
 <tr>
@@ -41,9 +41,9 @@
 
 **Supported Testing Platforms**
 
-| Web | Mobile | API | DB |
-|:---:|:---:|:---:|:---:|
-| ✅ | ✅ | ✅ | ✅ |
+| Web | Mobile | API | DB  |
+| :-: | :----: | :-: | :-: |
+| ✅  |   ✅   | ✅  | ✅  |
 
 </td>
 <td width="40"></td>
@@ -52,38 +52,39 @@
 **Supported Cloud Mobile Device Test Labs**
 
 | BrowserStack | LambdaTest | Sauce Labs |
-|:---:|:---:|:---:|
-| ✅ | ✅ | ✅ |
+| :----------: | :--------: | :--------: |
+|      ✅      |     ✅     |     ✅     |
 
 </td>
 </tr>
 </table>
 
 ### Supported DB Types with Caching Mechanisms 🚀
-|Mongo | Couchbase |Redis | MY_SQL| SQL_SERVER | ORACLE | IBM_DB2| POSTGRES_SQL|SQLITE |
-| :---: |:---: |:---: |:---: |:---: |:---: |:---: |:---: |:---: |
-| ✅  |✅  |✅   |✅  |✅  |✅  |✅   |✅  |✅  |
+
+| Mongo | Couchbase | Redis | MY_SQL | SQL_SERVER | ORACLE | IBM_DB2 | POSTGRES_SQL | SQLITE |
+| :---: | :-------: | :---: | :----: | :--------: | :----: | :-----: | :----------: | :----: |
+|  ✅   |    ✅     |  ✅   |   ✅   |     ✅     |   ✅   |   ✅    |      ✅      |   ✅   |
 
 ### Key Features
- 
-|BDD Support|Parallel Execution|Cross-Browser Testing|Headless Testing|Logging| Automatic Screenshots / Video Recording | User Stories Linking|Reporting|
-|:--------:|:--------:|:--------:|:------:|:------:|:------:|:------:|:-----:|
-|✅        |✅         |✅         |✅        |✅      |✅       |✅       |✅      |
 
-|Command line Executor Interface|Synchronization Handling | CI/CD integration   |Test Data Generation|Notification System|
-|:------:|:---: |:---: |:---: |:---: |
-|✅       |✅  |✅  |✅   |✅   |
+| BDD Support | Parallel Execution | Cross-Browser Testing | Headless Testing | Logging | Automatic Screenshots / Video Recording | User Stories Linking | Reporting |
+| :---------: | :----------------: | :-------------------: | :--------------: | :-----: | :-------------------------------------: | :------------------: | :-------: |
+|     ✅      |         ✅         |          ✅           |        ✅        |   ✅    |                   ✅                    |          ✅          |    ✅     |
 
-|AI Self-Healing|Codegen Recorder|LLM Test Generation|Live In-Session Test Extension|Manual Test → Script|BDD Feature Generation|
-|:------:|:---: |:---: |:---: |:---: |:---: |
-|✅       |✅  |✅  |✅   |✅   |✅   |
+| Command line Executor Interface | Synchronization Handling | CI/CD integration | Test Data Generation | Notification System |
+| :-----------------------------: | :----------------------: | :---------------: | :------------------: | :-----------------: |
+|               ✅                |            ✅            |        ✅         |          ✅          |         ✅          |
+
+| AI Self-Healing | Codegen Recorder | LLM Test Generation | Live In-Session Test Extension | Manual Test → Script | BDD Feature Generation |
+| :-------------: | :--------------: | :-----------------: | :----------------------------: | :------------------: | :--------------------: |
+|       ✅        |        ✅        |         ✅          |               ✅               |          ✅          |           ✅           |
 
 - **Allure Reporting**: Generate rich, interactive test reports with **Allure**, including test history and trend analysis.
 - **Modular Design**: A well-structured and modular framework promoting code reuse and easy maintenance.
 - **Executing OS Commands**: Execute system commands via the built-in **Command Executor Interface**.
 - **API Testing**: Full support for API testing with **Rest Assured** for RESTful services.
-- **Database Testing**: Extends coverage to both SQL and NoSQL databases, including MySQL, SQL Server, PostgreSQL, Oracle, IBM DB2, SQLite, Couchbase, MongoDB, and Redis, enabling comprehensive backend testing. 
-- **Mobile Testing**: Test native, hybrid, and mobile apps on Android and IOS, with Appium integration and support for real devices and emulators. 
+- **Database Testing**: Extends coverage to both SQL and NoSQL databases, including MySQL, SQL Server, PostgreSQL, Oracle, IBM DB2, SQLite, Couchbase, MongoDB, and Redis, enabling comprehensive backend testing.
+- **Mobile Testing**: Test native, hybrid, and mobile apps on Android and IOS, with Appium integration and support for real devices and emulators.
 - **CI/CD Integration**: Seamless integration with popular CI/CD tools such as **Jenkins**, **GitHub Actions**, and **GitLab**.
 - **Cloud Mobile Device Test Labs**: Reliable execution with cloud platforms such as **BrowserStack**, **LambdaTest**, and **Sauce Labs** with mobile app uploader.
 - **Automatic Video Recording**: Configurable Web and Mobile execution Recording in synchronous and asynchronous modes based on video recording attachment flag.
@@ -100,11 +101,11 @@ Ellithium ships a built-in AI engine and Healing System — all features configu
 
 **🔧 AI Self-Healing** — When a locator breaks at runtime, Ellithium recovers automatically through a three-tier cascade:
 
-| Tier | Strategy | How |
-|:----:|:--------:|:----|
-| 1 | Algorithmic | Mutation heuristics + element fingerprint matching. Fully offline. |
-| 2 | Embedded Local Model | On-device model scores semantic similarity against the live DOM. |
-| 3 | LLM | Scrubbed DOM snapshot sent to your configured LLM; returns a replacement locator. |
+| Tier |       Strategy       | How                                                                               |
+| :--: | :------------------: | :-------------------------------------------------------------------------------- |
+|  1   |     Algorithmic      | Mutation heuristics + element fingerprint matching. Fully offline.                |
+|  2   | Embedded Local Model | On-device model scores semantic similarity against the live DOM.                  |
+|  3   |         LLM          | Scrubbed DOM snapshot sent to your configured LLM; returns a replacement locator. |
 
 Supports `HEAL_AND_NOTIFY`, `SUGGEST_ONLY`, and `DISABLED` strategies — configured in `ai-config.properties`:
 
@@ -118,13 +119,13 @@ ai.llm.model=gpt-4o
 
 **🎥 Codegen Recorder** — Records browser interactions and generates ready-to-run code with uniqueness-verified, stability-ranked locators. Supports iframes, Shadow DOM, and Appium.
 
-| Option | Default | Description |
-|:------:|:-------:|-------------|
-| `--target` | `test` | `test` — runnable TestNG class · `pom` — reusable Page Object |
-| `--browser` | `chrome` | `chrome` · `edge` · `firefox` · `safari` |
-| `--assert` | `soft` | `soft` (collect + assertAll) · `hard` (fail-fast) |
-| `--output` | `src/test/java` | Output base directory |
-| `--save-storage` / `--load-storage` | — | Persist or restore cookies + localStorage across sessions |
+|               Option                |     Default     | Description                                                   |
+| :---------------------------------: | :-------------: | ------------------------------------------------------------- |
+|             `--target`              |     `test`      | `test` — runnable TestNG class · `pom` — reusable Page Object |
+|             `--browser`             |    `chrome`     | `chrome` · `edge` · `firefox` · `safari`                      |
+|             `--assert`              |     `soft`      | `soft` (collect + assertAll) · `hard` (fail-fast)             |
+|             `--output`              | `src/test/java` | Output base directory                                         |
+| `--save-storage` / `--load-storage` |        —        | Persist or restore cookies + localStorage across sessions     |
 
 ```bash
 mvn -q exec:java -Dexec.mainClass=Ellithium.core.ai.codegen.CodegenCli \
@@ -148,8 +149,8 @@ engine.generateFrom("src/test/resources/test-cases.json");
 **Supported LLM Providers:**
 
 | OpenAI | Anthropic | Gemini | DeepSeek | Groq | Qwen | Local / Ollama | Custom Endpoint |
-|:------:|:---------:|:------:|:--------:|:----:|:----:|:--------------:|:---------------:|
-| ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| :----: | :-------: | :----: | :------: | :--: | :--: | :------------: | :-------------: |
+|   ✅   |    ✅     |   ✅   |    ✅    |  ✅  |  ✅  |       ✅       |       ✅        |
 
 > 📖 Full configuration, examples and API reference — [**official documentation**](https://abdelrhman-ellithy.github.io/ellithium.github.io/)
 
@@ -162,8 +163,8 @@ engine.generateFrom("src/test/resources/test-cases.json");
 **👨‍💻 Supported OS with OS Command Executor Interface**
 
 | Windows | Mac | Linux | Android | iOS |
-|:-------:|:---:|:-----:|:-------:|:---:|
-| ✅ | ✅ | ✅ | ✅ | ✅ |
+| :-----: | :-: | :---: | :-----: | :-: |
+|   ✅    | ✅  |  ✅   |   ✅    | ✅  |
 
 </td>
 <td width="40"></td>
@@ -172,15 +173,15 @@ engine.generateFrom("src/test/resources/test-cases.json");
 **📄 Supported File Formats for Reading and Writing**
 
 | JSON | CSV | Excel | Properties | Jar | PDF | Text |
-|:----:|:---:|:-----:|:----------:|:---:|:---:|:----:|
-| ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| :--: | :-: | :---: | :--------: | :-: | :-: | :--: |
+|  ✅  | ✅  |  ✅   |     ✅     | ✅  | ✅  |  ✅  |
 
 </td>
 </tr>
 </table>
 
-
 ## 👨‍💻 Developed using:
+
 <div style="display: flex; flex-wrap: wrap; gap: 20px; align-items: center;">
   <a href="https://www.oracle.com/eg/java/technologies/downloads/" target="_blank"><img src="https://www.chrisjmendez.com/content/images/2019/01/Java_logo_icon.png" alt="Java" style="height:50px; width:auto; max-width:100px;"></a>
   <a href="https://maven.apache.org/" target="_blank"><img src="https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcT_kfjhmEkppRhYhJjGc4qrXahjpchftSrMKn_NmAElHA&s=10" alt="Maven" style="height:50px; width:auto; max-width:100px;"></a>
@@ -190,6 +191,7 @@ engine.generateFrom("src/test/resources/test-cases.json");
 <br/>
 
 ## 🦸 Powered by:
+
 <div style="display: flex; flex-wrap: wrap; gap: 20px; align-items: center;">
   <a href="https://www.selenium.dev/" target="_blank"><img src="https://www.selenium.dev/images/selenium_4_logo.png" alt="Selenium WebDriver" style="height:50px; width:auto; max-width:120px;"></a>
   <a href="https://rest-assured.io/" target="_blank"><img src="https://avatars.githubusercontent.com/u/19369327?s=280&v=4" alt="REST Assured" style="height:50px; width:auto; max-width:120px;"></a>
@@ -213,10 +215,10 @@ For comprehensive documentation and user guides, visit our official documentatio
   - Configuration guides
   - Examples and tutorials
 
-
 ### Prerequisites
 
 Ensure you have the following installed:
+
 - **Java Development Kit (JDK)**: 25
 - **Maven**: 3.9.9 or higher (last version 3.9.16 recommended)
 
@@ -225,6 +227,7 @@ Ensure you have the following installed:
 - **Follow these steps to set up a new Maven project with Ellithium:**
 
 ---
+
 ### Step 1: Create a New Maven Project
 
 - **Create a new Maven project using your preferred IDE (e.g., IntelliJ IDEA).**
@@ -239,7 +242,7 @@ Ensure you have the following installed:
     <maven.compiler.source>25</maven.compiler.source>
     <maven.compiler.target>25</maven.compiler.target>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-    <Ellithiumversion>3.3.0</Ellithiumversion>
+    <Ellithiumversion>3.4.0</Ellithiumversion>
 </properties>
 <dependencies>
 <dependency>
@@ -317,15 +320,16 @@ Ensure you have the following installed:
 </build>
 ```
 
-
-
 ### Step 3: Open the Terminal in the Project directory then run this command
-   ```bash
-   mvn clean test
-   ```
+
+```bash
+mvn clean test
+```
 
 ### Option 1: BDD Mode With Cucumber
+
 - **[Demo-Project](https://github.com/Abdelrhman-Ellithy/Noon-Shopping-Website-Manual-Automation-) for setup use after follow the following steps**
+
 ### Step 1: Create a Test Runner Class
 
 - **Create a Runner Package then create a new class named TestRunner that extends the `BDDSetup` class from Ellithium**.
@@ -398,15 +402,16 @@ public class BaseStepDefinitions {
 
 **LocalDriverConfig defaults** (omitted params fall back to):
 
-| Parameter | Default |
-|-----------|---------|
-| `HeadlessMode` | `False` |
-| `PrivateMode` | `False` |
-| `PageLoadStrategyMode` | `Normal` |
-| `WebSecurityMode` | `SecureMode` |
-| `SandboxMode` | `Sandbox` |
+| Parameter              | Default      |
+| ---------------------- | ------------ |
+| `HeadlessMode`         | `False`      |
+| `PrivateMode`          | `False`      |
+| `PageLoadStrategyMode` | `Normal`     |
+| `WebSecurityMode`      | `SecureMode` |
+| `SandboxMode`          | `Sandbox`    |
 
 ### Option 2: Non-BDD Mode
+
 - **[Demo-Project](https://github.com/Abdelrhman-Ellithy/The-Internet-Herokuapp) for setup use after follow the following steps**
 
 ### Step 1: Create a BaseTest Class
@@ -485,6 +490,7 @@ public class loginTests extends BaseTests {
     }
 }
 ```
+
 ### Step 3: Use DriverActions for Element Interactions and Synchronization
 
 ```java
@@ -523,11 +529,12 @@ public class LoginPage {
 ```
 
 `DriverActions` handles waits, retries, and synchronization automatically — no explicit `Thread.sleep()` or `WebDriverWait` needed.
-### *This should cover the steps to get your **Ellithium** framework up and running in a new Maven project.*
+
+### _This should cover the steps to get your **Ellithium** framework up and running in a new Maven project._
 
 ## 📬 Contact
 
 - **For questions, suggestions, or feedback, feel free to reach out to Abdelrahman Ellithy**
-**at [abdelrahman.ellithy.eg@gmail.com](mailto:abdelrahman.ellithy.eg@gmail.com).**
+  **at [abdelrahman.ellithy.eg@gmail.com](mailto:abdelrahman.ellithy.eg@gmail.com).**
 
 ---

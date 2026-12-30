@@ -65,40 +65,40 @@ public final class TerminalCapabilities {
     }
 
     private static int detectOsConsoleWidth() {
+        Process p = null;
         try {
-            if (SystemUtils.IS_OS_WINDOWS) {
-                ProcessBuilder pb = new ProcessBuilder("cmd.exe", "/c", "mode con");
-                pb.redirectErrorStream(true);
-                Process p = pb.start();
-                try (BufferedReader reader = new BufferedReader(new InputStreamReader(p.getInputStream()))) {
-                    String line;
-                    while ((line = reader.readLine()) != null) {
+            ProcessBuilder pb = SystemUtils.IS_OS_WINDOWS
+                    ? new ProcessBuilder("cmd.exe", "/c", "mode con")
+                    : new ProcessBuilder("sh", "-c", "tput cols 2>/dev/null || echo 100");
+            pb.redirectErrorStream(true);
+            p = pb.start();
+            // bounded: a console probe that hangs (no console, a blocked shell) used to block the render thread forever. The output is a
+            // few lines, far below the pipe buffer, so waiting for exit before reading cannot dead-lock.
+            if (!p.waitFor(PROBE_TIMEOUT_MS, java.util.concurrent.TimeUnit.MILLISECONDS)) return 100;
+            try (BufferedReader reader = new BufferedReader(new InputStreamReader(p.getInputStream(), java.nio.charset.StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    int cols = -1;
+                    if (SystemUtils.IS_OS_WINDOWS) {
                         Matcher matcher = WINDOWS_COLUMNS_PATTERN.matcher(line);
-                        if (matcher.find()) {
-                            int cols = Integer.parseInt(matcher.group(1));
-                            if (cols >= 40 && cols <= 500) {
-                                return cols;
-                            }
-                        }
+                        if (matcher.find()) cols = Integer.parseInt(matcher.group(1));
+                    } else if (!line.isBlank()) {
+                        cols = Integer.parseInt(line.trim());
                     }
-                }
-            } else {
-                ProcessBuilder pb = new ProcessBuilder("sh", "-c", "tput cols 2>/dev/null || echo 100");
-                pb.redirectErrorStream(true);
-                Process p = pb.start();
-                try (BufferedReader reader = new BufferedReader(new InputStreamReader(p.getInputStream()))) {
-                    String line = reader.readLine();
-                    if (line != null && !line.isBlank()) {
-                        int cols = Integer.parseInt(line.trim());
-                        if (cols >= 40 && cols <= 500) {
-                            return cols;
-                        }
-                    }
+                    if (cols >= 40 && cols <= 500) return cols;
+                    if (!SystemUtils.IS_OS_WINDOWS) break;   // tput prints one line
                 }
             }
-        } catch (Throwable ignored) {}
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } catch (Throwable ignored) {
+        } finally {
+            if (p != null && p.isAlive()) p.destroyForcibly();
+        }
         return 100; // Sensible modern default width
     }
+
+    private static final long PROBE_TIMEOUT_MS = 2_000L;
 
     /**
      * Checks if current process is running in a recognized continuous integration environment.

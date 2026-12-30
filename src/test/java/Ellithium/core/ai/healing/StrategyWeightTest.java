@@ -105,34 +105,34 @@ public class StrategyWeightTest {
 
     @Test
     public void looksDynamic_uuid_isTrue() {
-        Assert.assertTrue(SemanticLocatorResolver.looksDynamic("3f2504e0-4f89-11d3-9a0c-0305e82c3301"));
+        Assert.assertTrue(Ellithium.core.ai.locators.LocatorTechniques.looksGeneratedIdentifier("3f2504e0-4f89-11d3-9a0c-0305e82c3301"));
     }
 
     @Test
     public void looksDynamic_pureNumeric_isTrue() {
-        Assert.assertTrue(SemanticLocatorResolver.looksDynamic("42"));
-        Assert.assertTrue(SemanticLocatorResolver.looksDynamic("0"));
+        Assert.assertTrue(Ellithium.core.ai.locators.LocatorTechniques.looksGeneratedIdentifier("42"));
+        Assert.assertTrue(Ellithium.core.ai.locators.LocatorTechniques.looksGeneratedIdentifier("0"));
     }
 
     @Test
     public void looksDynamic_reactAutoId_isTrue() {
-        Assert.assertTrue(SemanticLocatorResolver.looksDynamic(":r0:"));
-        Assert.assertTrue(SemanticLocatorResolver.looksDynamic(":rA3:"));
+        Assert.assertTrue(Ellithium.core.ai.locators.LocatorTechniques.looksGeneratedIdentifier(":r0:"));
+        Assert.assertTrue(Ellithium.core.ai.locators.LocatorTechniques.looksGeneratedIdentifier(":rA3:"));
     }
 
     @Test
     public void looksDynamic_numericSuffix_isTrue() {
-        Assert.assertTrue(SemanticLocatorResolver.looksDynamic("react-aria-42"));
-        Assert.assertTrue(SemanticLocatorResolver.looksDynamic("item_99"));
+        Assert.assertTrue(Ellithium.core.ai.locators.LocatorTechniques.looksGeneratedIdentifier("react-aria-42"));
+        Assert.assertTrue(Ellithium.core.ai.locators.LocatorTechniques.looksGeneratedIdentifier("item_99"));
     }
 
     @Test
     public void looksDynamic_humanReadable_isFalse() {
-        Assert.assertFalse(SemanticLocatorResolver.looksDynamic("login"));
-        Assert.assertFalse(SemanticLocatorResolver.looksDynamic("submitButton"));
-        Assert.assertFalse(SemanticLocatorResolver.looksDynamic("email-input"));
-        Assert.assertFalse(SemanticLocatorResolver.looksDynamic(null));
-        Assert.assertFalse(SemanticLocatorResolver.looksDynamic(""));
+        Assert.assertFalse(Ellithium.core.ai.locators.LocatorTechniques.looksGeneratedIdentifier("login"));
+        Assert.assertFalse(Ellithium.core.ai.locators.LocatorTechniques.looksGeneratedIdentifier("submitButton"));
+        Assert.assertFalse(Ellithium.core.ai.locators.LocatorTechniques.looksGeneratedIdentifier("email-input"));
+        Assert.assertFalse(Ellithium.core.ai.locators.LocatorTechniques.looksGeneratedIdentifier(null));
+        Assert.assertFalse(Ellithium.core.ai.locators.LocatorTechniques.looksGeneratedIdentifier(""));
     }
 }
 

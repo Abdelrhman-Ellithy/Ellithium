@@ -30,8 +30,7 @@ public final class UniqueLocatorGenerator {
     private static final double DYNAMIC_FACTOR = 0.70;
 
     private static final Set<String> SKIP_GENERIC = Set.of(
-            "id", "name", "class", "style", "data-testid", "data-test", "data-cy", "data-qa",
-            "aria-label", "role", "data-ellithium-pick");
+            "id", "name", "class", "style", "aria-label", "role", "data-ellithium-pick");
 
     public static List<LocatorCandidate> generate(WebDriver driver, WebElement target) {
         if (DriverProfile.detect(driver).isNativeMobile()) {
@@ -39,7 +38,7 @@ public final class UniqueLocatorGenerator {
         }
         Map<String, Object> attrs = readAttributes(driver, target);
         List<Draft> drafts = buildDrafts(attrs);
-        drafts.addAll(buildGenericAttrDrafts(readAllAttributes(driver, target)));
+        drafts.addAll(buildGenericAttrDrafts(readAllAttributes(driver, target), Ellithium.core.ai.models.AttrBag.ofCandidate(attrs)));
         drafts.addAll(buildPathDrafts(driver, target));
         return rank(drafts, by -> matchCount(driver, by, target));
     }
@@ -51,15 +50,15 @@ public final class UniqueLocatorGenerator {
     private static List<Draft> buildMobileDrafts(WebElement el) {
         List<Draft> out = new ArrayList<>();
         String resId = attr(el, "resource-id");
-        if (isPresent(resId)) addMobile(out, AppiumBy.id(resId), "resource-id", W_TESTID, looksDynamic(resId));
+        if (isPresent(resId)) addMobile(out, AppiumBy.id(resId), "resource-id", W_TESTID, Ellithium.core.ai.locators.LocatorTechniques.looksDynamic(resId));
         String acc = attr(el, "accessibility-id");
         if (!isPresent(acc)) acc = attr(el, "content-desc");
-        if (isPresent(acc)) addMobile(out, AppiumBy.accessibilityId(acc), "accessibility-id", 0.92, looksDynamic(acc));
+        if (isPresent(acc)) addMobile(out, AppiumBy.accessibilityId(acc), "accessibility-id", 0.92, Ellithium.core.ai.locators.LocatorTechniques.looksDynamic(acc));
         String name = attr(el, "name");
-        if (isPresent(name)) addMobile(out, AppiumBy.accessibilityId(name), "name", W_NAME, looksDynamic(name));
+        if (isPresent(name)) addMobile(out, AppiumBy.accessibilityId(name), "name", W_NAME, Ellithium.core.ai.locators.LocatorTechniques.looksDynamic(name));
         String text = attr(el, "text");
         if (isPresent(text)) {
-            addMobile(out, AppiumBy.androidUIAutomator("new UiSelector().text(\"" + text + "\")"),
+            addMobile(out, AppiumBy.androidUIAutomator("new UiSelector().text(\"" + Ellithium.core.ai.internal.LocatorText.uiAutomatorText(text) + "\")"),
                     "ui-text", W_CSS, false);
         }
         addMobileXpath(out, attr(el, "class"), text, acc, resId, name);
@@ -83,7 +82,7 @@ public final class UniqueLocatorGenerator {
         }
         if (isPresent(resId)) {
             addMobile(out, By.xpath("//*[@resource-id=" + SemanticLocatorResolver.xpathLiteral(resId) + "]"),
-                    "xpath-resource-id", W_XPATH, looksDynamic(resId));
+                    "xpath-resource-id", W_XPATH, Ellithium.core.ai.locators.LocatorTechniques.looksDynamic(resId));
         }
     }
 
@@ -109,7 +108,7 @@ public final class UniqueLocatorGenerator {
     public static List<LocatorCandidate> rank(Map<String, Object> attrs, Map<String, String> allAttrs,
                                               UniquenessProbe probe) {
         List<Draft> drafts = buildDrafts(attrs);
-        drafts.addAll(buildGenericAttrDrafts(allAttrs));
+        drafts.addAll(buildGenericAttrDrafts(allAttrs, Ellithium.core.ai.models.AttrBag.ofCandidate(attrs)));
         return rank(drafts, probe);
     }
 
@@ -141,8 +140,8 @@ public final class UniqueLocatorGenerator {
 
     private static double tierWeight(String tier) {
         if (tier == null) return W_CSS;
+        if (Ellithium.core.ai.models.AttrBag.isTestingKey(tier)) return W_TESTID;
         return switch (tier) {
-            case "data-testid", "data-test", "data-cy", "data-qa" -> W_TESTID;
             case "id" -> W_ID;
             case "name" -> W_NAME;
             case "aria-label", "aria-labelledby" -> W_ARIA;
@@ -185,18 +184,17 @@ public final class UniqueLocatorGenerator {
         List<Draft> out = new ArrayList<>();
         if (attrs == null || attrs.isEmpty()) return out;
 
-        addAttrEquals(out, attrs, "data-testid", "data-testid", W_TESTID);
-        addAttrEquals(out, attrs, "data-test", "data-test", W_TESTID);
-        addAttrEquals(out, attrs, "data-cy", "data-cy", W_TESTID);
-        addAttrEquals(out, attrs, "data-qa", "data-qa", W_TESTID);
+        for (Map.Entry<String, String> be : Ellithium.core.ai.models.AttrBag.ofCandidate(attrs).ranked()) {
+            if (Ellithium.core.ai.models.AttrBag.isTestingKey(be.getKey())) addCssEquals(out, be.getKey(), be.getValue(), be.getKey(), W_TESTID);
+        }
 
         String id = str(attrs.get("id"));
         if (isPresent(id)) {
-            out.add(new Draft(By.id(id), "By.id(\"" + esc(id) + "\")", "id", W_ID, looksDynamic(id)));
+            out.add(new Draft(By.id(id), "By.id(\"" + esc(id) + "\")", "id", W_ID, Ellithium.core.ai.locators.LocatorTechniques.looksDynamic(id)));
         }
         String name = str(attrs.get("name"));
         if (isPresent(name)) {
-            out.add(new Draft(By.name(name), "By.name(\"" + esc(name) + "\")", "name", W_NAME, looksDynamic(name)));
+            out.add(new Draft(By.name(name), "By.name(\"" + esc(name) + "\")", "name", W_NAME, Ellithium.core.ai.locators.LocatorTechniques.looksDynamic(name)));
         }
         addAttrEquals(out, attrs, "aria-label", "aria-label", W_ARIA);
 
@@ -205,7 +203,7 @@ public final class UniqueLocatorGenerator {
         if (isPresent(text)) {
             String lit = SemanticLocatorResolver.xpathLiteral(text);
             if (isPresent(role)) {
-                String xp = "//*[@role='" + role + "' and normalize-space(.)=" + lit + "]";
+                String xp = "//*[@role=" + SemanticLocatorResolver.xpathLiteral(role) + " and normalize-space(.)=" + lit + "]";
                 out.add(new Draft(By.xpath(xp), "By.xpath(\"" + esc(xp) + "\")", "role-text", W_TEXT, false));
             }
             String tag = str(attrs.get("tag"));
@@ -224,12 +222,17 @@ public final class UniqueLocatorGenerator {
         return out;
     }
 
+    private static void addCssEquals(List<Draft> out, String attr, String v, String tier, double weight) {
+        String css = "[" + attr + "='" + v.replace("\\", "\\\\").replace("'", "\\'") + "']";
+        out.add(new Draft(By.cssSelector(css), "By.cssSelector(\"" + esc(css) + "\")", tier, weight, Ellithium.core.ai.locators.LocatorTechniques.looksDynamic(v)));
+    }
+
     private static void addAttrEquals(List<Draft> out, Map<String, Object> attrs,
                                       String attr, String tier, double weight) {
         String v = str(attrs.get(attr));
         if (!isPresent(v)) return;
         String css = "[" + attr + "='" + v.replace("\\", "\\\\").replace("'", "\\'") + "']";
-        out.add(new Draft(By.cssSelector(css), "By.cssSelector(\"" + esc(css) + "\")", tier, weight, looksDynamic(v)));
+        out.add(new Draft(By.cssSelector(css), "By.cssSelector(\"" + esc(css) + "\")", tier, weight, Ellithium.core.ai.locators.LocatorTechniques.looksDynamic(v)));
     }
 
     private static List<Draft> buildPathDrafts(WebDriver driver, WebElement target) {
@@ -253,18 +256,19 @@ public final class UniqueLocatorGenerator {
         return out;
     }
 
-    private static List<Draft> buildGenericAttrDrafts(Map<String, String> all) {
+    private static List<Draft> buildGenericAttrDrafts(Map<String, String> all, Ellithium.core.ai.models.AttrBag already) {
         List<Draft> out = new ArrayList<>();
         if (all == null) return out;
         for (Map.Entry<String, String> e : all.entrySet()) {
             String n = e.getKey();
             String v = e.getValue();
             if (n == null || v == null || v.isBlank() || SKIP_GENERIC.contains(n)) continue;
-            boolean eligible = n.startsWith("data-") || n.equals("placeholder") || n.equals("title") || n.equals("type");
+            if (already != null && already.get(n) != null && Ellithium.core.ai.models.AttrBag.isTestingKey(n)) continue;
+            boolean eligible = Ellithium.core.ai.models.AttrBag.isIdentityKey(n) || n.equals("placeholder") || n.equals("title") || n.equals("type");
             if (!eligible) continue;
             String css = "[" + n + "='" + v.replace("\\", "\\\\").replace("'", "\\'") + "']";
             out.add(new Draft(By.cssSelector(css), "By.cssSelector(\"" + esc(css) + "\")",
-                    n, W_DATA, looksDynamic(v)));
+                    n, W_DATA, Ellithium.core.ai.locators.LocatorTechniques.looksDynamic(v)));
         }
         return out;
     }
@@ -307,10 +311,6 @@ public final class UniqueLocatorGenerator {
         return Map.of();
     }
 
-    static boolean looksDynamic(String v) {
-        return Ellithium.core.ai.locators.LocatorTechniques.looksDynamic(v);
-    }
-
     private static boolean isClickableTag(String tag) {
         return "a".equals(tag) || "button".equals(tag) || "label".equals(tag) || "summary".equals(tag);
     }
@@ -318,7 +318,7 @@ public final class UniqueLocatorGenerator {
     private static String firstStableClass(String cls) {
         if (cls == null || cls.isBlank()) return null;
         for (String c : cls.trim().split("\\s+")) {
-            if (!c.isEmpty() && !looksDynamic(c)) return c;
+            if (!c.isEmpty() && !Ellithium.core.ai.locators.LocatorTechniques.looksDynamic(c)) return c;
         }
         return null;
     }

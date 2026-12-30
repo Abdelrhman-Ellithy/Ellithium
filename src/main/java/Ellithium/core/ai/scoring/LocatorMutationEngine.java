@@ -33,6 +33,8 @@ public class LocatorMutationEngine {
 
     // Regex: extracts (method, value) from By.toString() e.g. "By.id: loginBtn"
     private static final Pattern BY_PARSE = Pattern.compile("By\\.([a-zA-Z]+):\\s*(.*)");
+    /** {@code contains(@attr, 'value')} inside an XPath (either quote, optional space after the comma). */
+    private static final Pattern XPATH_CONTAINS_ATTR = Pattern.compile("contains\\(@([\\w-]+),\\s*['\"]([^'\"]+)['\"]\\)");
 
     // ──────────────────────── Public API ────────────────────────
 
@@ -51,6 +53,92 @@ public class LocatorMutationEngine {
     }
 
     /**
+     * Mutations already settled in this heal: Tier 1, the Tier-2 page scan and the semantic fallback all run the same mutation pass on
+     * the same page within one heal; a mutation that found no element (and, at cold start, one that was invalid, ambiguous or rejected
+     * by the cold rules) is not probed again in that heal.
+     * Weakly keyed by the heal's context (dropped when the heal ends); entries carry the driver identity.
+     */
+    private static final java.util.Map<Ellithium.core.ai.context.HealingContext, java.util.Set<String>> EMPTY_MUTATIONS_BY_HEAL =
+            java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
+
+    /**
+     * Per probe [count capped at 2 (-1 = invalid selector), the element when count is 1]. CSS uses querySelectorAll and
+     * XPath document.evaluate, as the driver does; an XPath selecting a non-element node is invalid, as for the driver.
+     */
+    private static final String COUNT_MUTATIONS_SCRIPT =
+            "return arguments[0].map(function(p){try{"
+            + "if(p[0]==='css selector'){var r=document.querySelectorAll(p[1]);return [Math.min(r.length,2), r.length===1?r[0]:null];}"
+            + "var x=document.evaluate(p[1],document,null,7,null),n=x.snapshotLength;"
+            + "for(var i=0;i<n;i++){if(x.snapshotItem(i).nodeType!==1)return [-1,null];}"
+            + "return [Math.min(n,2), n===1?x.snapshotItem(0):null];"
+            + "}catch(e){return [-1,null];}});";
+
+    /**
+     * Counts the CSS / XPath mutations still to probe in one script, using Selenium's own By -> wire conversion so the
+     * selectors are exactly what findElements would send. Empty (probe one by one) without JavaScript, on Appium, or when
+     * the script fails; other locator kinds (link text, tag name, Appium) are left to findElements.
+     */
+    private static java.util.Map<By, Object[]> countMutations(WebDriver driver, List<By> mutations, java.util.Set<By> deferred,
+                                                             java.util.Set<String> knownEmpty, String driverTag) {
+        java.util.Map<By, Object[]> out = new java.util.HashMap<>();
+        if (!(driver instanceof org.openqa.selenium.JavascriptExecutor js) || driver instanceof io.appium.java_client.AppiumDriver) {
+            return out;
+        }
+        List<By> probes = new java.util.ArrayList<>();
+        List<List<String>> params = new java.util.ArrayList<>();
+        for (By m : mutations) {
+            if (deferred.contains(m) || (knownEmpty != null && knownEmpty.contains(driverTag + m))) continue;
+            if (!(m instanceof By.Remotable r)) continue;
+            By.Remotable.Parameters p = r.getRemoteParameters();
+            if (p == null || !(p.value() instanceof String v)) continue;
+            if (!"css selector".equals(p.using()) && !"xpath".equals(p.using())) continue;
+            probes.add(m);
+            params.add(List.of(p.using(), v));
+        }
+        if (probes.size() < 2) return out;   // nothing to save
+        try {
+            Object res = js.executeScript(COUNT_MUTATIONS_SCRIPT, params);
+            if (!(res instanceof List<?> rows) || rows.size() != probes.size()) return out;
+            for (int i = 0; i < probes.size(); i++) {
+                if (!(rows.get(i) instanceof List<?> row) || row.size() < 2 || !(row.get(0) instanceof Number c)) return new java.util.HashMap<>();
+                int count = c.intValue();
+                if (count == 1 && !(row.get(1) instanceof WebElement)) return new java.util.HashMap<>();
+                out.put(probes.get(i), new Object[]{count, row.get(1)});
+            }
+        } catch (Exception e) {
+            return new java.util.HashMap<>();   // fall back to probing one by one
+        }
+        return out;
+    }
+
+    /** Attributes of every element a counted mutation matched uniquely, in one fetch (same script as a single fetch). */
+    private static java.util.Map<WebElement, java.util.Map<String, Object>> prefetchUniqueHits(
+            WebDriver driver, ElementFingerprint baseline, java.util.Map<By, Object[]> counted) {
+        java.util.Map<WebElement, java.util.Map<String, Object>> out = new java.util.IdentityHashMap<>();
+        if (baseline == null || counted.isEmpty()) return out;   // cross-validation runs only with a baseline
+        List<WebElement> unique = new java.util.ArrayList<>();
+        for (Object[] c : counted.values()) {
+            if ((Integer) c[0] == 1 && c[1] instanceof WebElement el) unique.add(el);
+        }
+        if (unique.size() < 2) return out;                       // a single hit costs the same either way
+        try {
+            List<java.util.Map<String, Object>> attrs = Ellithium.core.ai.dom.CandidateAttributeBatcher.fetch(driver, unique);
+            if (attrs == null || attrs.size() != unique.size()) return out;
+            for (int i = 0; i < unique.size(); i++) {
+                if (attrs.get(i) != null) out.put(unique.get(i), attrs.get(i));   // null (stale) -> single fetch later
+            }
+        } catch (Exception ignored) { }
+        return out;
+    }
+
+    private static java.util.Set<String> emptyMutationsOfCurrentHeal() {
+        Ellithium.core.ai.context.HealingContext ctx =
+                Ellithium.core.ai.context.HealingContext.currentOptional().orElse(null);
+        if (ctx == null) return null;
+        return EMPTY_MUTATIONS_BY_HEAL.computeIfAbsent(ctx, k -> java.util.concurrent.ConcurrentHashMap.newKeySet());
+    }
+
+    /**
      * As {@link #tryMutations(By, WebDriver, ElementFingerprint)}, additionally collecting the
      * near-miss candidates this pass had to abstain on into {@code hints} (token-vote ties and
      * cross-validation failures) so a later tier can differentiate them instead of rescanning
@@ -59,27 +147,91 @@ public class LocatorMutationEngine {
     public static WebElement tryMutations(By brokenLocator, WebDriver driver,
                                           ElementFingerprint baseline,
                                           Ellithium.core.ai.models.HealingHints hints) {
+        MutationHit hit = findMutationHit(brokenLocator, driver, baseline, hints);
+        return hit == null ? null : hit.element();
+    }
+
+    /** Score of a mutation hit when no baseline exists to cross-validate it against (cold start). */
+    public static final double COLD_START_MUTATION_SCORE = 0.92;
+
+    /**
+     * A mutation hit and its confidence: with a baseline, the baseline similarity the hit was cross-validated with
+     * (at least the acceptance floor); at cold start, {@link #COLD_START_MUTATION_SCORE}.
+     */
+    public record MutationHit(WebElement element, double score) {}
+
+    /** As {@link #tryMutations(By, WebDriver, ElementFingerprint, Ellithium.core.ai.models.HealingHints)}, with the hit's score. */
+    public static MutationHit findMutationHit(By brokenLocator, WebDriver driver,
+                                              ElementFingerprint baseline,
+                                              Ellithium.core.ai.models.HealingHints hints) {
+        return findMutationHit(brokenLocator, driver, baseline, hints, false);
+    }
+
+    /**
+     * As {@link #findMutationHit(By, WebDriver, ElementFingerprint, Ellithium.core.ai.models.HealingHints)}. At cold start (no
+     * baseline to cross-validate against) a hit is accepted only through a mutation that keeps the whole old value (a new spelling,
+     * a swapped attribute), never through a lossy one (substring / contains / partial link text); and, when {@code interactive}
+     * (the action clicks, types or selects), only if the element is displayed. Every other hit becomes a Tier-2 hint.
+     */
+    public static MutationHit findMutationHit(By brokenLocator, WebDriver driver,
+                                              ElementFingerprint baseline,
+                                              Ellithium.core.ai.models.HealingHints hints,
+                                              boolean interactive) {
         List<By> mutations = generateMutations(brokenLocator);
+        if (baseline != null) {
+            // the CSS-module prefix rotation is a cold-start mutation; the warm pass keeps its previous mutation list exactly
+            List<By> warm = new ArrayList<>(mutations.size());
+            for (By m : mutations) if (!isModuleRotation(m)) warm.add(m);
+            if (warm.size() != mutations.size()) mutations = warm;
+        }
         if (mutations.isEmpty()) return null;
 
         List<List<By>> deferredGroups = (baseline == null) ? coldStartTokenGroups(brokenLocator) : List.of();
         java.util.Set<By> deferredSet = new java.util.HashSet<>();
         for (List<By> group : deferredGroups) deferredSet.addAll(group);
 
+        java.util.Set<String> emptyInThisHeal = emptyMutationsOfCurrentHeal();
+        String driverTag = System.identityHashCode(driver) + "|";
         Ellithium.core.execution.listener.seleniumListener.suppressLogging();
         try {
+            // count every CSS / XPath mutation in ONE script (was one findElements round trip per mutation)
+            java.util.Map<By, Object[]> counted = countMutations(driver, mutations, deferredSet, emptyInThisHeal, driverTag);
+            // attributes of every unique hit fetched in ONE call (was one fetch per hit during cross-validation)
+            java.util.Map<WebElement, java.util.Map<String, Object>> prefetched = prefetchUniqueHits(driver, baseline, counted);
             for (By mutation : mutations) {
                 if (deferredSet.contains(mutation)) continue;
+                String memoKey = driverTag + mutation;
+                if (emptyInThisHeal != null && emptyInThisHeal.contains(memoKey)) continue;   // already 0 matches in this heal
                 try {
-                    List<WebElement> matches = driver.findElements(mutation);
-                    if (matches.isEmpty()) continue;
-                    if (baseline == null && matches.size() > 1 && isContainsMutation(mutation)) {
-                        // Ambiguous substring match at cold-start without baseline cannot be trusted
+                    List<WebElement> matches;
+                    Object[] pre = counted.get(mutation);
+                    if (pre == null) {
+                        matches = driver.findElements(mutation);
+                    } else {
+                        int count = (Integer) pre[0];
+                        // invalid selector (findElements throws) or, at cold start, an ambiguous match: the same answer for the rest of the
+                        // heal, so a later tier never probes it again (the warm pass keeps its previous behaviour)
+                        if (count < 0 || (count > 1 && baseline == null)) {
+                            if (baseline == null && emptyInThisHeal != null) emptyInThisHeal.add(memoKey);
+                            continue;
+                        }
+                        matches = count == 0 ? List.of()
+                                : count == 1 ? List.of((WebElement) pre[1])
+                                : driver.findElements(mutation);                    // ambiguous: the full list is needed
+                    }
+                    if (matches.isEmpty()) {
+                        if (emptyInThisHeal != null) emptyInThisHeal.add(memoKey);
                         continue;
                     }
-                    WebElement found = matches.get(0);
-                    if (baseline != null && !mutationCrossValidates(driver, baseline, found)) {
-                        if (hints != null) hints.add(found, mutation, 0.0, "mutation resolved, cross-validation failed", 1);
+                    if (baseline == null && matches.size() > 1) {
+                        // Ambiguous multi-element match at cold-start without baseline cannot be trusted (settled for this heal)
+                        if (emptyInThisHeal != null) emptyInThisHeal.add(memoKey);
+                        continue;
+                    }
+                    MutationHit found = selectBestMutationMatch(driver, baseline, matches, mutation, hints, prefetched);
+                    if (found == null || (baseline == null && !coldStartAcceptable(brokenLocator, mutation, found.element(), interactive, hints))) {
+                        // cold start: a hit the cold rules rejected stays rejected for the rest of the heal
+                        if (baseline == null && emptyInThisHeal != null) emptyInThisHeal.add(memoKey);
                         continue;
                     }
                     Ellithium.core.execution.listener.seleniumListener.resumeLogging();
@@ -89,8 +241,12 @@ public class LocatorMutationEngine {
                     try {
                         List<WebElement> retriedMatches = driver.findElements(mutation);
                         if (!retriedMatches.isEmpty()) {
-                            WebElement retried = retriedMatches.get(0);
-                            if (baseline == null || mutationCrossValidates(driver, baseline, retried)) {
+                            if (baseline == null && retriedMatches.size() > 1) {
+                                continue;
+                            }
+                            MutationHit retried = selectBestMutationMatch(driver, baseline, retriedMatches, mutation, hints, java.util.Map.of());
+                            if (retried != null && baseline == null && !coldStartAcceptable(brokenLocator, mutation, retried.element(), interactive, hints)) retried = null;
+                            if (retried != null) {
                                 Ellithium.core.execution.listener.seleniumListener.resumeLogging();
                                 Reporter.log("[TIER 1] mutation (stale-retry): " + brokenLocator + " → " + mutation, LogLevel.INFO_GREEN);
                                 return retried;
@@ -99,14 +255,13 @@ public class LocatorMutationEngine {
                     } catch (Exception ignored) {}
                 } catch (NoSuchElementException | org.openqa.selenium.InvalidSelectorException ignored) {}
             }
-            if (!deferredGroups.isEmpty()) {
+            // the token-agreement vote only adds a hint: it runs once per heal (a later tier would repeat the same probes for nothing)
+            String agreementKey = driverTag + "token-agreement|" + brokenLocator;
+            if (!deferredGroups.isEmpty() && (emptyInThisHeal == null || emptyInThisHeal.add(agreementKey))) {
                 WebElement agreed = resolveByTokenAgreement(driver, deferredGroups, hints);
-                if (agreed != null) {
-                    Ellithium.core.execution.listener.seleniumListener.resumeLogging();
-                    By agreedLocator = safeReconstruct(agreed);
-                    Reporter.log("[TIER 1] mutation (token-agreement): " + brokenLocator + " → "
-                            + (agreedLocator != null ? agreedLocator : "(element)"), LogLevel.INFO_GREEN);
-                    return agreed;
+                if (agreed != null && hints != null) {
+                    // substring votes are evidence, not proof: the agreed element is ranked by Tier 2 with everything else
+                    hints.add(agreed, null, 0.0, "cold-start token-agreement candidate", 1);
                 }
             }
         } finally {
@@ -222,28 +377,123 @@ public class LocatorMutationEngine {
      */
     private static final double MUTATION_ACCEPT_MIN = 0.55;
     private static final double MUTATION_ACCEPT_TAG_MISMATCH = 0.75;
+    private static final double MUTATION_AMBIGUITY_MARGIN = 0.04;
+    private static final int MAX_MULTI_MUTATION_EVAL = 25;
 
-    private static boolean mutationCrossValidates(WebDriver driver,
-                                                   ElementFingerprint baseline,
-                                                   WebElement found) {
+    private static MutationHit selectBestMutationMatch(WebDriver driver,
+                                                    ElementFingerprint baseline,
+                                                    List<WebElement> matches,
+                                                    By mutation,
+                                                    Ellithium.core.ai.models.HealingHints hints,
+                                                    java.util.Map<WebElement, java.util.Map<String, Object>> prefetched) {
+        if (matches == null || matches.isEmpty()) return null;
+        if (baseline == null) {
+            return new MutationHit(matches.get(0), COLD_START_MUTATION_SCORE);
+        }
+        if (matches.size() == 1) {
+            WebElement single = matches.get(0);
+            double score = mutationCrossValidationScore(driver, baseline, single, isContainsMutation(mutation), prefetched.get(single));
+            if (Double.isNaN(score)) {
+                if (hints != null) hints.add(single, mutation, 0.0, "mutation resolved, cross-validation failed", 1);
+                return null;
+            }
+            return new MutationHit(single, score);
+        }
+        if (matches.size() > MAX_MULTI_MUTATION_EVAL) {
+            return null;
+        }
         java.util.List<java.util.Map<String, Object>> batch =
-                Ellithium.core.ai.dom.CandidateAttributeBatcher.fetch(driver, java.util.List.of(found));
+                Ellithium.core.ai.dom.CandidateAttributeBatcher.fetch(driver, matches);
+        if (batch == null || batch.isEmpty()) {
+            // Appium/no-JS fallback: do not blindly return matches.get(0) across multi-matches without ranking
+            return null;
+        }
+        record MultiCandidate(WebElement el, java.util.Map<String, Object> attrs,
+                              ElementFingerprint.DetailedScore detail, double rankScore) {}
+        List<MultiCandidate> scored = new ArrayList<>(matches.size());
+        double maxCore = 0.0;
+        for (int i = 0; i < matches.size() && i < batch.size(); i++) {
+            java.util.Map<String, Object> attrs = batch.get(i);
+            if (attrs == null || Boolean.FALSE.equals(attrs.get("visible"))) continue;
+            ElementFingerprint.DetailedScore d = baseline.scoreSimilarityDetailed(attrs, null);
+            if (d.coreScore() > maxCore) maxCore = d.coreScore();
+            scored.add(new MultiCandidate(matches.get(i), attrs, d, 0.0));
+        }
+        if (scored.isEmpty()) return null;
+        List<MultiCandidate> ranked = new ArrayList<>(scored.size());
+        for (MultiCandidate mc : scored) {
+            boolean tieEligible = (maxCore - mc.detail.coreScore() <= 0.05) && (mc.detail.rawBaseNorm() >= 0.70);
+            double rankScore = mc.detail.coreScore() + (tieEligible ? mc.detail.tieBreakerBonus() : 0.0);
+            ranked.add(new MultiCandidate(mc.el, mc.attrs, mc.detail, rankScore));
+        }
+        ranked.sort((a, b) -> Double.compare(b.rankScore, a.rankScore));
+        MultiCandidate top1 = ranked.get(0);
+        String foundTag = top1.attrs.get("tag") != null ? top1.attrs.get("tag").toString() : null;
+        if (isMutationContradicted(baseline, top1.attrs, isContainsMutation(mutation))) {
+            return null;
+        }
+        String baseTag = baseline.getTagName();
+        double reqMin = (baseTag != null && !baseTag.isBlank() && foundTag != null && !baseTag.equalsIgnoreCase(foundTag))
+                ? MUTATION_ACCEPT_TAG_MISMATCH : MUTATION_ACCEPT_MIN;
+        if (top1.detail.clampedScore() < reqMin) {
+            if (hints != null) hints.add(top1.el, mutation, top1.detail.clampedScore(), "multi-mutation failed baseline threshold", 1);
+            return null;
+        }
+        if (ranked.size() > 1) {
+            double margin = top1.rankScore - ranked.get(1).rankScore;
+            if (margin < MUTATION_AMBIGUITY_MARGIN) {
+                if (hints != null) {
+                    int lim = Math.min(ranked.size(), 10);
+                    for (int i = 0; i < lim; i++) {
+                        MultiCandidate c = ranked.get(i);
+                        hints.add(c.el, mutation, c.detail.clampedScore(), "multi-mutation tie", 1);
+                    }
+                }
+                return null;
+            }
+        }
+        return new MutationHit(top1.el, top1.detail.clampedScore());
+    }
+
+    private static boolean isMutationContradicted(ElementFingerprint baseline,
+                                                  java.util.Map<String, Object> attrs,
+                                                  boolean containsMutation) {
+        if (baseline == null || attrs == null) return false;
+        if (ElementFingerprint.isRecycledAutoIdContradiction(baseline, attrs)) return true;
+        if (ElementFingerprint.hasNumericIdentifierContradiction(baseline, attrs)) return true;
+        if (ElementFingerprint.hasGridAnchorContradiction(baseline, attrs)) return true;
+        return containsMutation && ElementFingerprint.hasVisibleTextContradiction(baseline, attrs);
+    }
+
+    /** The baseline similarity of a single mutation hit when it passes cross-validation, NaN when it is rejected. */
+    private static double mutationCrossValidationScore(WebDriver driver,
+                                                       ElementFingerprint baseline,
+                                                       WebElement found,
+                                                       boolean containsMutation,
+                                                       java.util.Map<String, Object> prefetchedAttrs) {
+        java.util.List<java.util.Map<String, Object>> batch = prefetchedAttrs != null
+                ? java.util.List.of(prefetchedAttrs)
+                : Ellithium.core.ai.dom.CandidateAttributeBatcher.fetch(driver, java.util.List.of(found));
         double score;
         String foundTag = null;
         if (batch != null && !batch.isEmpty() && batch.get(0) != null) {
             java.util.Map<String, Object> attrs = batch.get(0);
+            if (isMutationContradicted(baseline, attrs, containsMutation)) return Double.NaN;
             score = baseline.scoreSimilarity(attrs, null);
             Object t = attrs.get("tag");
             if (t != null) foundTag = t.toString();
         } else {
+            String candText = null;
+            try { candText = found.getText(); } catch (Exception ignored) {}
+            java.util.Map<String, Object> fallbackAttrs = candText != null ? java.util.Map.of("text", candText) : java.util.Map.of();
+            if (isMutationContradicted(baseline, fallbackAttrs, containsMutation)) return Double.NaN;
             score = baseline.scoreSimilarity(found);
             try { foundTag = found.getTagName(); } catch (Exception ignored) {}
         }
         String baseTag = baseline.getTagName();
-        if (baseTag != null && !baseTag.isBlank() && foundTag != null && !baseTag.equalsIgnoreCase(foundTag)) {
-            return score >= MUTATION_ACCEPT_TAG_MISMATCH;
-        }
-        return score >= MUTATION_ACCEPT_MIN;
+        double floor = (baseTag != null && !baseTag.isBlank() && foundTag != null && !baseTag.equalsIgnoreCase(foundTag))
+                ? MUTATION_ACCEPT_TAG_MISMATCH : MUTATION_ACCEPT_MIN;
+        return score >= floor ? score : Double.NaN;
     }
 
     /**
@@ -340,7 +590,7 @@ public class LocatorMutationEngine {
 
         // Remove the original value itself (no point retrying what already failed)
         results.remove(value);
-        results.remove(value.toLowerCase());
+        results.remove(value.toLowerCase(java.util.Locale.ROOT));
 
         return new ArrayList<>(results);
     }
@@ -405,6 +655,10 @@ public class LocatorMutationEngine {
     }
 
     private static void addCssMutations(List<By> out, String value) {
+        // CSS-module class names carry a build hash ("Header_nav__x8k2m"); a rebuild rotates only the hash, so the same selector with
+        // each such class matched by its stable prefix is the same locator
+        String rotated = withModuleClassPrefixes(value);
+        if (rotated != null) out.add(By.cssSelector(rotated));
         // Class name mutations: ".login-btn" → ".loginBtn", ".login_btn"
         if (value.startsWith(".")) {
             String cls = value.substring(1);
@@ -468,6 +722,51 @@ public class LocatorMutationEngine {
         }
     }
 
+    // a CSS-module prefix selector the rotation mutation emits: [class*='Name__']
+    private static final Pattern MODULE_PREFIX_SELECTOR = Pattern.compile("\\[class\\*='[^']*__'\\]");
+    private static final Pattern WORD_THEN_DIGITS = Pattern.compile("(?i)[a-z]+\\d{1,2}");
+    private static final Pattern DIGITS_THEN_WORD = Pattern.compile("\\d{1,2}[a-zA-Z]+");
+    private static final Pattern MODULE_CLASS = Pattern.compile("\\.([A-Za-z][A-Za-z0-9_-]*?__)([A-Za-z0-9_-]{4,})(?![A-Za-z0-9_-])");
+
+    private static boolean isModuleRotation(By by) {
+        return by != null && by.toString().startsWith("By.cssSelector:") && MODULE_PREFIX_SELECTOR.matcher(by.toString()).find();
+    }
+
+    /** The selector with every CSS-module class ".Name__hash" replaced by [class*='Name__'], or null when it has none. */
+    static String withModuleClassPrefixes(String css) {
+        Matcher m = MODULE_CLASS.matcher(css);
+        StringBuilder sb = new StringBuilder();
+        boolean any = false;
+        while (m.find()) {
+            if (!isBuildHash(m.group(2))) continue;
+            m.appendReplacement(sb, Matcher.quoteReplacement("[class*='" + cssEscape(m.group(1)) + "']"));
+            any = true;
+        }
+        if (!any) return null;
+        m.appendTail(sb);
+        return sb.toString();
+    }
+
+    /**
+     * A build-generated segment: letters and digits mixed (x8k2m), or a short lower-first run that switches case at least twice with no
+     * lowercase run longer than two (bdVaJa). Real words stay: line2, h1, 2fa, macOS, myAPI, getURL.
+     */
+    static boolean isBuildHash(String seg) {
+        if (seg == null || seg.length() < 4) return false;
+        boolean letter = false, digit = false;
+        int switches = 0, run = 0, maxLowerRun = 0;
+        for (int i = 0; i < seg.length(); i++) {
+            char c = seg.charAt(i);
+            if (Character.isDigit(c)) { digit = true; run = 0; continue; }
+            if (!Character.isLetter(c)) { run = 0; continue; }
+            letter = true;
+            if (Character.isLowerCase(c)) { run++; maxLowerRun = Math.max(maxLowerRun, run); }
+            else { if (i > 0 && Character.isLowerCase(seg.charAt(i - 1))) switches++; run = 0; }
+        }
+        if (letter && digit) return !WORD_THEN_DIGITS.matcher(seg).matches() && !DIGITS_THEN_WORD.matcher(seg).matches();
+        return seg.length() <= 8 && Character.isLowerCase(seg.charAt(0)) && switches >= 2 && maxLowerRun <= 2;
+    }
+
     private static void addXpathMutations(List<By> out, String value) {
         // If simple id-based: //*[@id='foo'] → try By.id() shorthand first
         Pattern xpathId = Pattern.compile("@id=['\"]([^'\"]+)['\"]");
@@ -484,14 +783,13 @@ public class LocatorMutationEngine {
         }
 
         // Contains → exact: //input[contains(@id,'foo')] → //input[@id='foo']
-        Pattern containsPat = Pattern.compile("contains\\(@([\\w-]+),\\s*['\"]([^'\"]+)['\"]\\)");
-        Matcher cm = containsPat.matcher(value);
+        Matcher cm = XPATH_CONTAINS_ATTR.matcher(value);
         if (cm.find()) {
             String attr = cm.group(1);
             String attrVal = cm.group(2);
-            out.add(By.xpath(value.replace(
-                    "contains(@" + attr + ",'" + attrVal + "')",
-                    "@" + attr + "='" + attrVal + "'")));
+            // the matched text itself is rewritten (a space after the comma or double quotes made the former literal replace a
+            // no-op that re-probed the broken XPath); decision-neutral: @a='v' matches a subset of contains(@a,'v')
+            out.add(By.xpath(value.replace(cm.group(0), "@" + attr + "='" + attrVal + "'")));
             out.add(By.cssSelector("[" + attr + "='" + cssEscape(attrVal) + "']"));
             List<String> variants = generateValueMutations(attrVal);
             for (String v : variants) {
@@ -576,7 +874,7 @@ public class LocatorMutationEngine {
         String[] parts = CAMEL_SPLIT.split(value);
         List<String> tokens = new ArrayList<>();
         for (String p : parts) {
-            String t = p.strip().toLowerCase();
+            String t = p.strip().toLowerCase(java.util.Locale.ROOT);
             if (!t.isEmpty()) tokens.add(t);
         }
         return tokens;
@@ -605,6 +903,87 @@ public class LocatorMutationEngine {
             }
         }
         return sb.toString();
+    }
+
+    /**
+     * Cold start only: a unique mutation hit is taken without a baseline when the mutation kept the whole old value and, for an
+     * action that needs a visible target, the element is displayed; otherwise it is handed to Tier 2 as a hint (one round trip for the
+     * display check).
+     */
+    private static boolean coldStartAcceptable(By original, By mutation, WebElement el, boolean interactive,
+                                               Ellithium.core.ai.models.HealingHints hints) {
+        String reason = null;
+        if (isLossyMutation(mutation)) {
+            reason = "cold-start lossy mutation (fragment of the old value)";
+        } else if (!keepsWholeValue(original, mutation)) {
+            reason = "cold-start partial mutation (tokens dropped or reordered)";
+        } else if (interactive) {
+            boolean displayed;
+            try { displayed = el.isDisplayed(); } catch (Exception e) { displayed = false; }
+            // file inputs are usually hidden behind a styled button and still take sendKeys(path)
+            if (!displayed && !isFileInput(el)) reason = "cold-start mutation hit is not displayed";
+        }
+        if (reason == null) return true;
+        if (hints != null) hints.add(el, mutation, 0.0, reason, 1);
+        return false;
+    }
+
+    private static final Pattern QUOTED = Pattern.compile("'([^']*)'|\"([^\"]*)\"");
+    private static final Pattern CSS_IDENT = Pattern.compile("[#.]([A-Za-z_][\\w-]*)");
+    private static final Pattern TOKEN_SPLIT = Pattern.compile(
+            "(?<=\\p{Ll})(?=\\p{Lu})|(?<=\\p{Lu})(?=\\p{Lu}\\p{Ll})|[^\\p{L}\\p{N}]+");
+    private static final Pattern SEGMENTS = Pattern.compile("[^\\p{L}\\p{N}]+");
+
+    /**
+     * True when the mutation's identity value has exactly the old value's tokens in the same order: a new spelling (case, separators,
+     * spacing), a swapped attribute key, or a re-formatted literal. Dropped, added or reordered tokens are not the same value.
+     */
+    static boolean keepsWholeValue(By original, By mutation) {
+        List<String> a = valueTokens(original), b = valueTokens(mutation);
+        // the same words joined or split (user-name / username) are a new spelling of the whole value
+        return !a.isEmpty() && (a.equals(b) || String.join("", a).equals(String.join("", b)));
+    }
+
+    static List<String> valueTokens(By by) {
+        if (by == null) return List.of();
+        Matcher m = BY_PARSE.matcher(by.toString());
+        if (!m.find()) return List.of();
+        String method = m.group(1), value = m.group(2).trim();
+        StringBuilder literal = new StringBuilder();
+        if ("cssSelector".equals(method) || "xpath".equals(method)) {
+            Matcher q = QUOTED.matcher(value);
+            while (q.find()) literal.append(' ').append(q.group(1) != null ? q.group(1) : q.group(2));
+            if ("cssSelector".equals(method)) {
+                Matcher c = CSS_IDENT.matcher(QUOTED.matcher(value).replaceAll(" "));
+                while (c.find()) literal.append(' ').append(c.group(1));
+            }
+        } else {
+            literal.append(value);
+        }
+        // build-hash segments (CSS-module / CSS-in-JS) are not part of the value's identity
+        StringBuilder kept = new StringBuilder();
+        for (String seg : SEGMENTS.split(literal.toString())) if (!seg.isEmpty() && !isBuildHash(seg)) kept.append(' ').append(seg);
+        List<String> out = new ArrayList<>();
+        for (String t : TOKEN_SPLIT.split(kept.toString())) if (!t.isBlank()) out.add(t.toLowerCase(java.util.Locale.ROOT));
+        return out;
+    }
+
+    private static boolean isFileInput(WebElement el) {
+        try {
+            return "input".equalsIgnoreCase(el.getTagName()) && "file".equalsIgnoreCase(el.getAttribute("type"));
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /** A mutation that matches only a fragment of the old value: substring / contains selectors and partial link text. */
+    private static boolean isLossyMutation(By by) {
+        if (by == null) return false;
+        if (by.toString().startsWith("By.partialLinkText:")) return true;
+        if (!isContainsMutation(by)) return false;
+        // [class*='Name__'] stands for a CSS-module class with its build hash: the stable part of the old value, not a fragment
+        String rest = MODULE_PREFIX_SELECTOR.matcher(by.toString()).replaceAll("");
+        return rest.contains("*=") || rest.contains("contains(");
     }
 
     private static boolean isContainsMutation(By by) {

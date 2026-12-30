@@ -48,7 +48,7 @@ public class AISelfHealerTest {
     }
 
     @Test
-    public void testAttemptHeal_WithValidLLMResponse_ReturnsWebElement() {
+    public void testAttemptHeal_WithoutShortlist_AbstainsWithoutCallingTheLLM() {
         try (MockedStatic<AIConfigLoader> configMock = Mockito.mockStatic(AIConfigLoader.class)) {
             configMock.when(AIConfigLoader::getHealingStrategy).thenReturn(HealingStrategy.HEAL_AND_CONTINUE);
             configMock.when(AIConfigLoader::getConfidenceThreshold).thenReturn(0.85);
@@ -70,10 +70,12 @@ public class AISelfHealerTest {
             AISelfHealer.initializeForThread(provider, HealingStrategy.HEAL_AND_CONTINUE);
 
             WebElement result = AISelfHealer.attemptHeal(driver, By.id("oldLogin"), new StackTraceElement[0]);
-            
-            Assert.assertNotNull(result);
-            Assert.assertEquals(result, mockElement);
-            verify(provider, times(1)).ask(anyString(), anyString());
+
+            // the LLM may only SELECT one of the candidates the local tiers shortlisted (or ABSTAIN); a selector it would write
+            // itself is never used, so with no shortlist there is nothing to ask and no call is made
+            Assert.assertNull(result);
+            verify(provider, never()).ask(anyString(), anyString());
+            verify(provider, never()).askStructured(anyString(), anyString());
 
             AISelfHealer.initializeForThread(null, null);
         }

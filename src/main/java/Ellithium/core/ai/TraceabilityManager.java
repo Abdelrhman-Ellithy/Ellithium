@@ -35,19 +35,7 @@ public class TraceabilityManager {
      */
     public static List<TraceabilityRecord> loadAllRecords() {
         synchronized (LOCK) {
-            File file = new File(MAPPING_FILE_PATH);
-            if (!file.exists()) {
-                return new ArrayList<>();
-            }
-
-            try (FileReader reader = new FileReader(file)) {
-                Type listType = new TypeToken<ArrayList<TraceabilityRecord>>() {}.getType();
-                List<TraceabilityRecord> records = gson.fromJson(reader, listType);
-                return records != null ? records : new ArrayList<>();
-            } catch (Exception e) {
-                Reporter.log("Failed to read traceability mappings (treating as empty): " + e.getMessage(), LogLevel.ERROR);
-                return new ArrayList<>();
-            }
+            return loadAllRecordsInternal();
         }
     }
 
@@ -71,24 +59,7 @@ public class TraceabilityManager {
                 records.removeIf(r -> sameKey(r, record.getSource().getTestId(), record.getSource().getSourceFile()));
                 records.add(record);
 
-                java.nio.file.Path tmp = java.nio.file.Files.createTempFile(
-                        target.getParent() != null ? target.getParent() : java.nio.file.Paths.get("."),
-                        "ellithium-ai-mappings", ".tmp");
-                try {
-                    try (FileWriter writer = new FileWriter(tmp.toFile())) {
-                        gson.toJson(records, writer);
-                    }
-                    try {
-                        java.nio.file.Files.move(tmp, target,
-                                java.nio.file.StandardCopyOption.ATOMIC_MOVE,
-                                java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-                    } catch (java.nio.file.AtomicMoveNotSupportedException e) {
-                        java.nio.file.Files.move(tmp, target,
-                                java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-                    }
-                } finally {
-                    java.nio.file.Files.deleteIfExists(tmp);
-                }
+                Ellithium.core.ai.internal.AtomicFiles.writeString(target, gson.toJson(records));
                 Reporter.log("Traceability record saved for Test ID: " + record.getSource().getTestId(), LogLevel.INFO_GREEN);
             } catch (IOException e) {
                 Reporter.log("Failed to save traceability mapping: " + e.getMessage(), LogLevel.ERROR);
@@ -136,7 +107,7 @@ public class TraceabilityManager {
             return new ArrayList<>();
         }
 
-        try (FileReader reader = new FileReader(file)) {
+        try (java.io.Reader reader = java.nio.file.Files.newBufferedReader(file.toPath(), java.nio.charset.StandardCharsets.UTF_8)) {
             Type listType = new TypeToken<ArrayList<TraceabilityRecord>>() {}.getType();
             List<TraceabilityRecord> records = gson.fromJson(reader, listType);
             return records != null ? records : new ArrayList<>();

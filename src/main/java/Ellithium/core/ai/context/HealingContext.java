@@ -28,6 +28,13 @@ public record HealingContext(
 
     public static final ScopedValue<HealingContext> CURRENT = ScopedValue.newInstance();
 
+    /** Metadata values can hold a test's step text or option text: only their keys are printed. */
+    @Override
+    public String toString() {
+        return "HealingContext[testIdentifier=" + testIdentifier + ", testName=" + testName + ", brokenLocator=" + brokenLocator
+                + ", actionType=" + actionType + ", deadlineMillis=" + deadlineMillis + ", metadataKeys=" + metadata.keySet() + "]";
+    }
+
     public HealingContext {
         if (metadata == null) {
             metadata = Collections.emptyMap();
@@ -144,5 +151,20 @@ public record HealingContext(
         Objects.requireNonNull(context, "context must not be null");
         Objects.requireNonNull(task, "task must not be null");
         return ScopedValue.where(CURRENT, context).call(task::call);
+    }
+
+    /**
+     * Identity equality: a context is ONE heal in progress. It keys the per-heal memos (weak maps of page context, attribute reads,
+     * empty mutation probes, built locators, driver profile, written candidate pools); two distinct heals whose fields happen to be equal
+     * (same locator, action, deadline millisecond and metadata) must never share them.
+     */
+    @Override
+    public boolean equals(Object o) {
+        return this == o;
+    }
+
+    @Override
+    public int hashCode() {
+        return System.identityHashCode(this);
     }
 }

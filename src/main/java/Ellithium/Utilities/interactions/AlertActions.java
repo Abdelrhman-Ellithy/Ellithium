@@ -1,7 +1,5 @@
 package Ellithium.Utilities.interactions;
 
-import Ellithium.core.logging.LogLevel;
-import Ellithium.core.reporting.Reporter;
 import org.openqa.selenium.WebDriver;
 import org.openqa.selenium.support.ui.ExpectedConditions;
 

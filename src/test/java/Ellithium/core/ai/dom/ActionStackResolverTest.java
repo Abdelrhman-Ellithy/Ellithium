@@ -118,4 +118,17 @@ public class ActionStackResolverTest {
         assertEquals(ActionStackResolver.extractAction(stack), "unknown");
         assertEquals(ActionStackResolver.extractAction(null), "unknown");
     }
+
+    @Test
+    public void inferActionFromCallerMethodNames() {
+        assertEquals(ActionStackResolver.inferActionFromMethodName("clickSubmitButton"), "clickOnElement");
+        assertEquals(ActionStackResolver.inferActionFromMethodName("typeUserEmail"), "sendData");
+        assertEquals(ActionStackResolver.inferActionFromMethodName("enterPassword"), "sendData");
+        assertEquals(ActionStackResolver.inferActionFromMethodName("selectCountryDropdown"), "selectDropdownByText");
+        assertEquals(ActionStackResolver.inferActionFromMethodName("getHeaderText"), "getText");
+        assertEquals(ActionStackResolver.inferActionFromMethodName("verifySuccessMessageDisplayed"), "isElementDisplayed");
+        assertEquals(ActionStackResolver.inferActionFromMethodName("waitForSpinnerToHide"), "waitForVisibility");
+        assertEquals(ActionStackResolver.inferActionFromMethodName("unknown"), "unknown");
+        assertEquals(ActionStackResolver.inferActionFromMethodName(null), "unknown");
+    }
 }

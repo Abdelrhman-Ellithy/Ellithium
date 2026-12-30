@@ -159,4 +159,34 @@ public class AIConfigLoaderTest {
         Assert.assertEquals(AIConfigLoader.getConfidenceThreshold(), before, 1e-9,
                 "Repeated initialize() must not change confidence threshold");
     }
+
+    @Test
+    public void shippedAiConfigTemplate_enforcesSafeDefaults() throws Exception {
+        java.util.Properties props = new java.util.Properties();
+        java.nio.file.Path template = java.nio.file.Paths.get("src/main/resources/properties/ai-config.properties");
+        Assert.assertTrue(java.nio.file.Files.exists(template), "Shipped ai-config.properties template must exist");
+        try (java.io.InputStream is = java.nio.file.Files.newInputStream(template)) {
+            props.load(is);
+        }
+        Assert.assertTrue(Boolean.parseBoolean(props.getProperty("ai.tier1.enabled")),
+                "Shipped ai-config.properties must keep ai.tier1.enabled=true");
+        Assert.assertEquals(Double.parseDouble(props.getProperty("ai.healing.tier3BaselineMatchFloor")), 0.10, 1e-9,
+                "Shipped ai-config.properties must align ai.healing.tier3BaselineMatchFloor=0.10");
+        Assert.assertTrue(Double.parseDouble(props.getProperty("ai.healing.ambiguityMargin")) >= 0.04,
+                "Shipped ambiguityMargin must be >= 0.04");
+        Assert.assertTrue(Double.parseDouble(props.getProperty("ai.healing.confidenceThreshold")) >= 0.60,
+                "Shipped confidenceThreshold must be >= 0.60");
+        Assert.assertTrue(Double.parseDouble(props.getProperty("ai.onnx.similarityThreshold")) >= 0.60,
+                "Shipped onnxSimilarityThreshold must be >= 0.60");
+        Assert.assertTrue(Integer.parseInt(props.getProperty("ai.llm.healMaxWaitMs")) >= 15000,
+                "Shipped healMaxWaitMs must be >= 15000ms");
+
+        Assert.assertTrue(AIConfigLoader.isTier1Enabled(), "Initialized AIConfigLoader must enable Tier 1");
+        Assert.assertEquals(AIConfigLoader.getTier3BaselineMatchFloor(), 0.10, 1e-9,
+                "Initialized tier3BaselineMatchFloor must be 0.10");
+        Assert.assertTrue(AIConfigLoader.getAmbiguityMargin() >= 0.04,
+                "Initialized ambiguityMargin must be >= 0.04");
+        Assert.assertTrue(AIConfigLoader.getConfidenceThreshold() >= 0.60,
+                "Initialized confidenceThreshold must be >= 0.60");
+    }
 }

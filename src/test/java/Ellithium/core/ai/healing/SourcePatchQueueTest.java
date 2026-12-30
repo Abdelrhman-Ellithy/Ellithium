@@ -34,9 +34,10 @@ public class SourcePatchQueueTest {
     public void testApply_InCIMode_ExportsProposals() throws Exception {
         ConcurrentLinkedQueue<AISelfHealer.SourcePatch> queue = new ConcurrentLinkedQueue<>();
         SourcePatchQueue spq = new SourcePatchQueue(queue);
+        Path page = pageFile("LoginPage", "loginButton", "old-login");
 
         AISelfHealer.SourcePatch patch = new AISelfHealer.SourcePatch(
-                "src/test/java/Pages/LoginPage.java", "loginButton", "id", "old-login",
+                page.toString(), "loginButton", "id", "old-login",
                 "By.id(\"new-login-btn\")", 0.92, 2);
         spq.queue(patch);
 
@@ -53,24 +54,29 @@ public class SourcePatchQueueTest {
         Assert.assertTrue(jsonContent.contains("new-login-btn"));
         Assert.assertTrue(jsonContent.contains("0.920"));
 
+        // a real unified diff of the file: the old line removed, the new one added
         String diffContent = Files.readString(patchFile);
-        Assert.assertTrue(diffContent.contains("LoginPage.java"));
-        Assert.assertTrue(diffContent.contains("new-login-btn"));
+        Assert.assertTrue(diffContent.contains("--- a/target/sp-test/Pages/LoginPage.java"), diffContent);
+        Assert.assertTrue(diffContent.contains("-    private By loginButton = By.id(\"old-login\");"), diffContent);
+        Assert.assertTrue(diffContent.contains("+    private By loginButton = By.id(\"new-login-btn\");"), diffContent);
+        Assert.assertEquals(Files.readString(page), pageSource("LoginPage", "loginButton", "old-login"), "proposal mode writes no source");
     }
 
     @Test
     public void testApply_MultipleRuns_AccumulatesProposals() throws Exception {
         ConcurrentLinkedQueue<AISelfHealer.SourcePatch> queue = new ConcurrentLinkedQueue<>();
         SourcePatchQueue spq = new SourcePatchQueue(queue);
+        Path login = pageFile("LoginPage", "userField", "old-user");
+        Path dashboard = pageFile("DashboardPage", "logoutBtn", "old-logout");
 
         AISelfHealer.SourcePatch patch1 = new AISelfHealer.SourcePatch(
-                "src/test/java/Pages/LoginPage.java", "userField", "id", "old-user",
+                login.toString(), "userField", "id", "old-user",
                 "By.id(\"new-user-input\")", 0.91, 2);
         spq.queue(patch1);
         spq.apply();
 
         AISelfHealer.SourcePatch patch2 = new AISelfHealer.SourcePatch(
-                "src/test/java/Pages/DashboardPage.java", "logoutBtn", "id", "old-logout",
+                dashboard.toString(), "logoutBtn", "id", "old-logout",
                 "By.id(\"new-logout-btn\")", 0.94, 2);
         spq.queue(patch2);
         spq.apply();
@@ -108,16 +114,30 @@ public class SourcePatchQueueTest {
     public void testApply_NormalizesBackslashesToForwardSlashesInPatch() throws Exception {
         ConcurrentLinkedQueue<AISelfHealer.SourcePatch> queue = new ConcurrentLinkedQueue<>();
         SourcePatchQueue spq = new SourcePatchQueue(queue);
+        pageFile("SettingsPage", "saveBtn", "save");
 
         AISelfHealer.SourcePatch patch = new AISelfHealer.SourcePatch(
-                "src\\test\\java\\Pages\\SettingsPage.java", "saveBtn", "id", "save",
+                "target\\sp-test\\Pages\\SettingsPage.java", "saveBtn", "id", "save",
                 "By.id(\"new-save\")", 0.95, 2);
         spq.queue(patch);
         spq.apply();
 
         Path patchFile = Paths.get("Test-Output", "healing-proposals", "healing-locators.patch");
         String diffContent = Files.readString(patchFile);
-        Assert.assertTrue(diffContent.contains("--- a/src/test/java/Pages/SettingsPage.java"),
+        Assert.assertTrue(diffContent.contains("--- a/target/sp-test/Pages/SettingsPage.java"),
                 "Diff path must normalize backslashes to forward slashes: " + diffContent);
+    }
+
+    private static String pageSource(String cls, String field, String oldId) {
+        return "package Pages;\n\nimport org.openqa.selenium.By;\n\npublic class " + cls + " {\n"
+                + "    private By " + field + " = By.id(\"" + oldId + "\");\n}\n";
+    }
+
+    /** A real page-object file under target/ (proposal diffs are computed from the file the patch would change). */
+    private static Path pageFile(String cls, String field, String oldId) throws Exception {
+        Path f = Paths.get("target", "sp-test", "Pages", cls + ".java");
+        Files.createDirectories(f.getParent());
+        Files.writeString(f, pageSource(cls, field, oldId));
+        return f;
     }
 }

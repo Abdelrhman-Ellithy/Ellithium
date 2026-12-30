@@ -36,11 +36,23 @@ public enum DriverProfile {
      */
     public static DriverProfile detect(WebDriver driver) {
         if (!(driver instanceof AppiumDriver)) return WEB;
+        // a heal never switches the Appium context: detect once per (heal, driver) instead of on every call
+        Ellithium.core.ai.context.HealingContext heal = Ellithium.core.ai.context.HealingContext.currentOptional().orElse(null);
+        if (heal == null) return detectUncached(driver);
+        java.util.Map<Integer, DriverProfile> perDriver =
+                PROFILE_BY_HEAL.computeIfAbsent(heal, k -> new java.util.concurrent.ConcurrentHashMap<>());
+        return perDriver.computeIfAbsent(System.identityHashCode(driver), k -> detectUncached(driver));
+    }
+
+    private static final java.util.Map<Ellithium.core.ai.context.HealingContext, java.util.Map<Integer, DriverProfile>> PROFILE_BY_HEAL =
+            java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
+
+    private static DriverProfile detectUncached(WebDriver driver) {
         if (driver instanceof io.appium.java_client.remote.SupportsContextSwitching ctxAware) {
             try {
                 String ctx = ctxAware.getContext();
-                if (ctx != null && ctx.toUpperCase().contains("WEBVIEW")) return MOBILE_WEBVIEW;
-                if (ctx != null && ctx.toUpperCase().startsWith("NATIVE")) return MOBILE_NATIVE;
+                if (ctx != null && ctx.toUpperCase(java.util.Locale.ROOT).contains("WEBVIEW")) return MOBILE_WEBVIEW;
+                if (ctx != null && ctx.toUpperCase(java.util.Locale.ROOT).startsWith("NATIVE")) return MOBILE_NATIVE;
             } catch (Exception ignored) {}
         }
         if (driver instanceof JavascriptExecutor) {

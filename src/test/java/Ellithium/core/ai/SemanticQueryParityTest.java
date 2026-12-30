@@ -62,7 +62,10 @@ public class SemanticQueryParityTest {
                 // type, xpath locator, id+aria+tag (id BEFORE aria — field order check)
                 {"type xpath", "sendData", "By.xpath: //input[@id=\"q\"]", "searchProducts",
                         null, "q", "Search", null, null, "input",
-                        "type input enter text //input[@id=\"q\"] products q search"},
+                        "type input enter text q products search"},
+                {"positional xpath stripped", "clickOnElement", "By.xpath: /html[1]/body[1]/div[2]/ul[1]/li[1]/a[1]",
+                        "openCheckout", "Checkout", null, null, null, null, "a",
+                        "click press checkout a"},
                 // read, raw locator, READABLE, method 'value' token deduped against action expansion
                 {"read value dedup", "getText", "totalAmount", "getTotalAmountValue",
                         null, "totalAmount", null, null, null, "span",

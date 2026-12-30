@@ -18,6 +18,9 @@ public class seleniumListener implements WebDriverListener {
     private static final ThreadLocal<WebDriver> RECORDING_DRIVER = new ThreadLocal<>();
     private static final ThreadLocal<List<RecordedInteraction>> RECORDED =
             ThreadLocal.withInitial(ArrayList::new);
+    private static final Map<WebElement, String> ELEMENT_LOCATORS =
+            Collections.synchronizedMap(new WeakHashMap<>());
+    private static final ThreadLocal<String> LAST_LOCATOR = ThreadLocal.withInitial(() -> "");
 
     private static final String TOOLBAR_INJECT_SCRIPT =
             "(function() {"
@@ -59,11 +62,11 @@ public class seleniumListener implements WebDriverListener {
 
     /** Stops capturing, removes the toolbar, returns the captured interactions. */
     public static List<RecordedInteraction> stopRecording() {
-        RECORDING.set(false);
+        RECORDING.remove();
         removeRecordingToolbar();
         List<RecordedInteraction> snapshot = new ArrayList<>(RECORDED.get());
         RECORDING_DRIVER.remove();
-        RECORDED.get().clear();
+        RECORDED.remove();
         Reporter.logSubStep("seleniumListener: Recording stopped — " + snapshot.size() + " interactions captured",
                 LogLevel.INFO_GREEN);
         return snapshot;
@@ -244,10 +247,127 @@ public class seleniumListener implements WebDriverListener {
     }
 
     @Override
+    public void beforeFindElement(WebDriver driver, By locator) {
+        if (isSuppressed()) return;
+        if (locator != null) LAST_LOCATOR.set(locator.toString());
+    }
+
+    @Override
+    public void afterFindElement(WebDriver driver, By locator, WebElement result) {
+        if (isSuppressed()) return;
+        if (locator != null) {
+            String loc = locator.toString();
+            LAST_LOCATOR.set(loc);
+            if (result != null) {
+                ELEMENT_LOCATORS.put(result, loc);
+                if (result instanceof WrapsElement wraps) {
+                    try {
+                        WebElement unwrapped = wraps.getWrappedElement();
+                        if (unwrapped != null) ELEMENT_LOCATORS.put(unwrapped, loc);
+                    } catch (Exception ignored) {}
+                }
+            }
+        }
+    }
+
+    @Override
+    public void beforeFindElements(WebDriver driver, By locator) {
+        if (isSuppressed()) return;
+        if (locator != null) LAST_LOCATOR.set(locator.toString());
+    }
+
+    @Override
+    public void afterFindElements(WebDriver driver, By locator, List<WebElement> result) {
+        if (isSuppressed()) return;
+        if (locator != null) {
+            String loc = locator.toString();
+            LAST_LOCATOR.set(loc);
+            if (result != null) {
+                for (WebElement el : result) {
+                    if (el != null) {
+                        ELEMENT_LOCATORS.put(el, loc);
+                        if (el instanceof WrapsElement wraps) {
+                            try {
+                                WebElement unwrapped = wraps.getWrappedElement();
+                                if (unwrapped != null) ELEMENT_LOCATORS.put(unwrapped, loc);
+                            } catch (Exception ignored) {}
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Override
+    public void beforeFindElement(WebElement element, By locator) {
+        if (isSuppressed()) return;
+        if (locator != null) LAST_LOCATOR.set(locator.toString());
+    }
+
+    @Override
+    public void afterFindElement(WebElement element, By locator, WebElement result) {
+        if (isSuppressed()) return;
+        if (locator != null) {
+            String loc = locator.toString();
+            LAST_LOCATOR.set(loc);
+            if (result != null) {
+                ELEMENT_LOCATORS.put(result, loc);
+                if (result instanceof WrapsElement wraps) {
+                    try {
+                        WebElement unwrapped = wraps.getWrappedElement();
+                        if (unwrapped != null) ELEMENT_LOCATORS.put(unwrapped, loc);
+                    } catch (Exception ignored) {}
+                }
+            }
+        }
+    }
+
+    @Override
+    public void beforeFindElements(WebElement element, By locator) {
+        if (isSuppressed()) return;
+        if (locator != null) LAST_LOCATOR.set(locator.toString());
+    }
+
+    @Override
+    public void afterFindElements(WebElement element, By locator, List<WebElement> result) {
+        if (isSuppressed()) return;
+        if (locator != null) {
+            String loc = locator.toString();
+            LAST_LOCATOR.set(loc);
+            if (result != null) {
+                for (WebElement el : result) {
+                    if (el != null) {
+                        ELEMENT_LOCATORS.put(el, loc);
+                        if (el instanceof WrapsElement wraps) {
+                            try {
+                                WebElement unwrapped = wraps.getWrappedElement();
+                                if (unwrapped != null) ELEMENT_LOCATORS.put(unwrapped, loc);
+                            } catch (Exception ignored) {}
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private static boolean shouldRecordExecutionTrace() {
+        return Ellithium.core.ai.config.AIConfigLoader.isTier3Enabled()
+                && Ellithium.core.ai.config.AIConfigLoader.isTier3ExecutionTraceIncluded();
+    }
+
+    @Override
     public void afterSendKeys(WebElement element, CharSequence... keysToSend) {
         if (isSuppressed()) return;
         String sentData = buildSentDataString(keysToSend);
-        Reporter.logSubStep("Sent Data: \"" + sentData + "\" into " + nameOf(element) + ".", LogLevel.INFO_BLUE, "", takeStart());
+        if (shouldRecordExecutionTrace()) {
+            String sendLoc = (element != null)
+                    ? ELEMENT_LOCATORS.getOrDefault(element, LAST_LOCATOR.get())
+                    : LAST_LOCATOR.get();
+            Ellithium.core.ai.dom.ExecutionTraceBuffer.recordFromListener("sendKeys", sendLoc, sentData);
+        }
+        // a password field's value never reaches the report
+        String shown = isPasswordField(element, nameOf(element)) ? "*".repeat(Math.min(8, sentData.length())) : sentData;
+        Reporter.logSubStep("Sent Data: \"" + shown + "\" into " + nameOf(element) + ".", LogLevel.INFO_BLUE, "", takeStart());
         if (RECORDING.get()) {
             RECORDED.get().add(new RecordedInteraction("sendData", reconstructLocatorExpression(element),
                     sentData, recordedElementName(element), recordedTag(element)));
@@ -269,7 +389,7 @@ public class seleniumListener implements WebDriverListener {
    @Override
    public void afterGet(WebDriver driver, String url) {
        if (isSuppressed()) return;
-       Reporter.logSubStep("Navigating to URL: ", LogLevel.INFO_BLUE, url, takeStart());
+       Reporter.logSubStep("Navigating to URL: ", LogLevel.INFO_BLUE, Ellithium.core.ai.security.PIIBoundary.redactUrl(url), takeStart());
    }
    @Override
     public void afterGetCurrentUrl(WebDriver driver, String url) {
@@ -297,8 +417,57 @@ public class seleniumListener implements WebDriverListener {
        Reporter.logSubStep("WebDriver closed", LogLevel.INFO_BLUE, "", takeStart());
    }
 
+   /**
+    * Elements already known to be password inputs (WebElement equality is the remote element id). Only "is a password" is remembered: a
+    * field whose type switches from text to password must still be masked, so "not a password" is read again on every call. Entries are
+    * weak, so a hit needs the same element object to still be alive (a re-found element is a new object): the dependable saving is the
+    * sensitive-name short-circuit below, not this set.
+    */
+   private static final java.util.Set<WebElement> PASSWORD_FIELDS =
+           java.util.Collections.synchronizedSet(java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>()));
+
+   /**
+    * Whether typed text into this element must be masked in the report: no round trip when the locator / element name names a secret
+    * field (password, PIN, token, OTP, ...) or the element is already known to be a password input; otherwise one attribute read.
+    */
+   /**
+    * An attribute value as the local report shows it, secrets only (as getText): a password field's value or a secret-named attribute
+    * is masked, credentials and secret URL parameters inside any value are redacted; personal test data is shown as it is.
+    */
+   static String reportedAttribute(WebElement element, String elementName, String attribute, String value) {
+       boolean secret = ("value".equalsIgnoreCase(attribute) && isPasswordField(element, elementName))
+               || Ellithium.core.ai.security.PIIBoundary.isSensitiveFieldName(attribute);
+       return secret ? "********" : Ellithium.core.ai.security.PIIBoundary.redactSecrets(value);
+   }
+
+   static boolean isPasswordField(WebElement element, String name) {
+       if (element == null) return false;
+       if (Ellithium.core.ai.security.PIIBoundary.isSensitiveFieldName(name)) return true;
+       if (PASSWORD_FIELDS.contains(element)) return true;
+       boolean password;
+       suppressLogging();
+       try {
+           password = "password".equalsIgnoreCase(element.getDomAttribute("type"));
+       } catch (RuntimeException e) {
+           return false;
+       } finally {
+           resumeLogging();
+       }
+       if (password) PASSWORD_FIELDS.add(element);
+       return password;
+   }
+
    @Override
    public void afterQuit(WebDriver driver) {
+       LAST_LOCATOR.remove();
+       LAST_STATE_EVAL.remove();
+       OP_START.remove();
+       if (!RECORDING.get()) {           // an active recording keeps its steps until it is stopped
+           RECORDING.remove();
+           RECORDED.remove();
+           RECORDING_DRIVER.remove();
+       }
+       Ellithium.core.ai.dom.ExecutionTraceBuffer.clear();
        if (isSuppressed()) return;
        Reporter.logSubStep("WebDriver quit", LogLevel.INFO_BLUE, "", takeStart());
    }
@@ -328,6 +497,12 @@ public class seleniumListener implements WebDriverListener {
    @Override
    public void afterClick(WebElement element) {
        if (isSuppressed()) return;
+       if (shouldRecordExecutionTrace()) {
+           String clickLoc = (element != null)
+                   ? ELEMENT_LOCATORS.getOrDefault(element, LAST_LOCATOR.get())
+                   : LAST_LOCATOR.get();
+           Ellithium.core.ai.dom.ExecutionTraceBuffer.recordFromListener("click", clickLoc, null);
+       }
        Reporter.logSubStep("Clicked on element: " + nameOf(element), LogLevel.INFO_BLUE, "", takeStart());
        if (RECORDING.get()) {
            RECORDED.get().add(new RecordedInteraction("click", reconstructLocatorExpression(element),
@@ -338,6 +513,12 @@ public class seleniumListener implements WebDriverListener {
    @Override
    public void afterSubmit(WebElement element) {
        if (isSuppressed()) return;
+       if (shouldRecordExecutionTrace()) {
+           String submitLoc = (element != null)
+                   ? ELEMENT_LOCATORS.getOrDefault(element, LAST_LOCATOR.get())
+                   : LAST_LOCATOR.get();
+           Ellithium.core.ai.dom.ExecutionTraceBuffer.recordFromListener("submit", submitLoc, null);
+       }
        Reporter.logSubStep("Submitted element: " + nameOf(element), LogLevel.INFO_BLUE, "", takeStart());
        if (RECORDING.get()) {
            RECORDED.get().add(new RecordedInteraction("submit", reconstructLocatorExpression(element),
@@ -353,7 +534,8 @@ public class seleniumListener implements WebDriverListener {
    @Override
    public void afterGetAttribute(WebElement element, String name, String result) {
        if (isSuppressed()) return;
-       Reporter.logSubStep("Attribute \"" + name + "\" retrieved with value: " + result, LogLevel.DEBUG, "", takeStart());
+       String shown = reportedAttribute(element, nameOf(element), name, result);
+       Reporter.logSubStep("Attribute \"" + name + "\" retrieved with value: " + shown, LogLevel.DEBUG, "", takeStart());
    }
    @Override
    public void afterIsSelected(WebElement element, boolean result) {
@@ -394,7 +576,10 @@ public class seleniumListener implements WebDriverListener {
    @Override
    public void afterTo(WebDriver.Navigation navigation, String url) {
        if (isSuppressed()) return;
-       Reporter.logSubStep("Navigated to URL: " + url, LogLevel.INFO_BLUE, "", takeStart());
+       if (shouldRecordExecutionTrace()) {
+           Ellithium.core.ai.dom.ExecutionTraceBuffer.recordFromListener("navigate", url, null);
+       }
+       Reporter.logSubStep("Navigated to URL: " + Ellithium.core.ai.security.PIIBoundary.redactUrl(url), LogLevel.INFO_BLUE, "", takeStart());
        if (RECORDING.get()) {
            RECORDED.get().add(new RecordedInteraction("navigate", null, url, null, null));
            updateRecordingToolbar();
@@ -434,13 +619,13 @@ public class seleniumListener implements WebDriverListener {
    @Override
    public void afterGetText(Alert alert, String result) {
        if (isSuppressed()) return;
-       Reporter.logSubStep("Alert text retrieved: " + result, LogLevel.INFO_BLUE, "", takeStart());
+       Reporter.logSubStep("Alert text retrieved: " + Ellithium.core.ai.security.PIIBoundary.redactSecrets(result), LogLevel.INFO_BLUE, "", takeStart());
    }
 
    @Override
    public void afterSendKeys(Alert alert, String text) {
        if (isSuppressed()) return;
-       Reporter.logSubStep("Sent keys to alert: " + text, LogLevel.INFO_BLUE, "", takeStart());
+       Reporter.logSubStep("Sent keys to alert (" + (text == null ? 0 : text.length()) + " characters)", LogLevel.INFO_BLUE, "", takeStart());
    }
 
    @Override
@@ -470,13 +655,15 @@ public class seleniumListener implements WebDriverListener {
    @Override
    public void afterGetCookies(WebDriver.Options options, Set<Cookie> result) {
        if (isSuppressed()) return;
-       Reporter.logSubStep("Retrieved cookies: " + result.toString(), LogLevel.INFO_BLUE, "", takeStart());
+       // cookie values are session secrets: names only
+       Reporter.logSubStep("Retrieved cookies: " + (result == null ? "[]"
+               : result.stream().map(Cookie::getName).sorted().toList()), LogLevel.INFO_BLUE, "", takeStart());
    }
 
    @Override
    public void afterGetCookieNamed(WebDriver.Options options, String name, Cookie result) {
        if (isSuppressed()) return;
-       Reporter.logSubStep("Retrieved cookie by name: " + name + ", Result: " + result, LogLevel.INFO_BLUE, "", takeStart());
+       Reporter.logSubStep("Retrieved cookie by name: " + name + (result == null ? " (absent)" : " (present)"), LogLevel.INFO_BLUE, "", takeStart());
    }
 
    @Override
@@ -583,7 +770,7 @@ public class seleniumListener implements WebDriverListener {
     @Override
     public void afterGetText(WebElement element, String result) {
         if (isSuppressed()) return;
-        Reporter.logSubStep("Text retrieved: \"" + result + "\" from " + nameOf(element), LogLevel.DEBUG, "", takeStart());
+        Reporter.logSubStep("Text retrieved: \"" + Ellithium.core.ai.security.PIIBoundary.redactSecrets(result) + "\" from " + nameOf(element), LogLevel.DEBUG, "", takeStart());
     }
 
     @Override
@@ -624,25 +811,42 @@ public class seleniumListener implements WebDriverListener {
     @Override
     public void afterTo(WebDriver.Navigation navigation, URL url) {
         if (isSuppressed()) return;
-        Reporter.logSubStep("Navigated to URL: " + url, LogLevel.INFO_BLUE, "", takeStart());
+        if (shouldRecordExecutionTrace()) {
+            Ellithium.core.ai.dom.ExecutionTraceBuffer.recordFromListener(
+                    "navigate", url != null ? url.toString() : "", null);
+        }
+        Reporter.logSubStep("Navigated to URL: " + Ellithium.core.ai.security.PIIBoundary.redactUrl(url != null ? url.toString() : null), LogLevel.INFO_BLUE, "", takeStart());
     }
-    private String nameOf(WebElement element) {
+    static String nameOf(WebElement element) {
         if (element == null) return "";
         try {
-            String name = element.getAccessibleName();
-            if (name == null || name.isBlank()) {
-                name = element.getText();
+            String loc = ELEMENT_LOCATORS.get(element);
+            if (loc != null && !loc.isBlank()) return loc;
+
+            if (element instanceof WrapsElement wraps) {
+                try {
+                    WebElement unwrapped = wraps.getWrappedElement();
+                    if (unwrapped != null) {
+                        loc = ELEMENT_LOCATORS.get(unwrapped);
+                        if (loc != null && !loc.isBlank()) return loc;
+                    }
+                } catch (Exception ignored) {}
             }
-            if (name == null || name.isBlank()) {
-                name = element.getAttribute("placeholder");
+
+            String str = element.toString();
+            if (str != null && str.contains(" -> ")) {
+                int idx = str.lastIndexOf(" -> ");
+                String extracted = str.substring(idx + 4);
+                if (extracted.endsWith("]") || extracted.endsWith("}")) {
+                    extracted = extracted.substring(0, extracted.length() - 1).trim();
+                }
+                if (!extracted.isBlank()) return extracted;
             }
-            if (name == null || name.isBlank()) {
-                name = element.getAttribute("value");
-            }
-            if (name == null || name.isBlank()) {
-                name = element.getAttribute("id");
-            }
-            return (name != null) ? name.trim() : "";
+
+            String last = LAST_LOCATOR.get();
+            if (last != null && !last.isBlank()) return last;
+
+            return "";
         } catch (Exception e) {
             return "";
         }

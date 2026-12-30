@@ -95,7 +95,7 @@ public final class SoftAssertScope implements AutoCloseable {
 
     @Override
     public void close() {
-        CURRENT_SCOPE.set(parent);
+        if (parent != null) CURRENT_SCOPE.set(parent); else CURRENT_SCOPE.remove();   // outermost scope: leave no entry
         assertAll();
     }
 }

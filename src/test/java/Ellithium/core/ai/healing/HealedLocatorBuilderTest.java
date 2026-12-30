@@ -143,6 +143,18 @@ public class HealedLocatorBuilderTest {
         Assert.assertTrue(cs.size() <= 15, "candidate set must be capped at MAX_CANDIDATES(15), was " + cs.size());
     }
 
+    @Test
+    public void rankAndPick_uniqueLowWeightBeatsMultiMatchHighWeight() {
+        Candidate multiText = cand(By.xpath("//a[normalize-space(.)='Solutions']"),
+                "xpath", "//a[normalize-space(.)='Solutions']", "text", 0.78);
+        Candidate uniquePath = cand(By.cssSelector("header > nav > ul > li:nth-of-type(1) > a"),
+                "css", "header > nav > ul > li:nth-of-type(1) > a", "css-path", 0.10);
+        By best = HealedLocatorBuilder.rankAndPick(List.of(multiText, uniquePath), by ->
+                by.equals(multiText.by) ? 2 : 1);
+        Assert.assertEquals(best, uniquePath.by,
+                "Unique (tm==1) css-path must strictly beat ambiguous (tm==2) text xpath");
+    }
+
     private static String sels(List<Candidate> cs) {
         StringBuilder sb = new StringBuilder();
         for (Candidate c : cs) sb.append(c.sel).append(" | ");

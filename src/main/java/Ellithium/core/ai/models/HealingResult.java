@@ -10,6 +10,7 @@ public class HealingResult {
     private final String newLocatorExpression;
     private final double confidence;
     private final String reasoning;
+    private final int candidateIndex;
 
     /**
      * @param newLocatorExpression The new By expression as a string (e.g., "By.cssSelector(\"#new-id\")")
@@ -17,9 +18,20 @@ public class HealingResult {
      * @param reasoning            Human-readable explanation of why this locator was chosen
      */
     public HealingResult(String newLocatorExpression, double confidence, String reasoning) {
+        this(newLocatorExpression, confidence, reasoning, -1);
+    }
+
+    /**
+     * @param newLocatorExpression Optional new By expression (may be null/blank when {@code candidateIndex >= 1})
+     * @param confidence           Confidence score from 0.0 to 1.0
+     * @param reasoning            Human-readable explanation of why this locator was chosen
+     * @param candidateIndex       1-based index into Tier 2's shortlist when grounded selection was used, or {@code -1}
+     */
+    public HealingResult(String newLocatorExpression, double confidence, String reasoning, int candidateIndex) {
         this.newLocatorExpression = newLocatorExpression;
         this.confidence = confidence;
         this.reasoning = reasoning;
+        this.candidateIndex = candidateIndex;
     }
 
     public String getNewLocatorExpression() {
@@ -32,6 +44,15 @@ public class HealingResult {
 
     public String getReasoning() {
         return reasoning;
+    }
+
+    /** 1-based Tier 2 candidate shortlist index if selected by the LLM, otherwise {@code -1}. */
+    public int getCandidateIndex() {
+        return candidateIndex;
+    }
+
+    public boolean hasCandidateIndex() {
+        return candidateIndex >= 1;
     }
 
     /**

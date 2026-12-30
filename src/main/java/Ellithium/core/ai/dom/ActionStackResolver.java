@@ -21,6 +21,7 @@ public final class ActionStackResolver {
     }
 
     private static final String INTERACTIONS_PACKAGE = "Ellithium.Utilities.interactions.";
+    private static final StackWalker STACK_WALKER = StackWalker.getInstance();
 
     /**
      * Internal infrastructure classes whose frames must never be reported as the action or sent
@@ -94,9 +95,67 @@ public final class ActionStackResolver {
         for (StackTraceElement frame : stack) {
             String cls = frame.getClassName();
             String method = frame.getMethodName();
-            if (cls.startsWith(INTERACTIONS_PACKAGE) && !isInfraFrame(cls, method)) {
+            if (isInteractionsActionFrame(cls, method)) {
                 return method;
             }
+        }
+        return "unknown";
+    }
+
+    /**
+     * Resolves the first user-facing interaction method using {@link StackWalker} capped at
+     * {@code maxFrames} so hot listener paths avoid full {@code Thread.getStackTrace()} arrays.
+     */
+    public static String extractActionFromCurrentStack(int maxFrames) {
+        int limit = Math.max(4, maxFrames);
+        return STACK_WALKER.walk(frames -> frames
+                .limit(limit)
+                .filter(f -> isInteractionsActionFrame(f.getClassName(), f.getMethodName()))
+                .map(StackWalker.StackFrame::getMethodName)
+                .findFirst()
+                .orElse("unknown"));
+    }
+
+    private static boolean isInteractionsActionFrame(String cls, String method) {
+        return cls != null && cls.startsWith(INTERACTIONS_PACKAGE) && !isInfraFrame(cls, method);
+    }
+
+    /**
+     * Infers an interaction action name from a caller method name (e.g. from a Page Object method
+     * like "clickSubmit", "enterUsername", "selectCountry", "verifyHeader") when the action method itself
+     * was not captured on the stack (e.g. when the caller invoked findWebElement directly).
+     *
+     * @param methodName caller method name
+     * @return inferred action name (e.g. "clickOnElement", "sendData"), or "unknown" if unresolvable
+     */
+    public static String inferActionFromMethodName(String methodName) {
+        if (methodName == null || methodName.isBlank() || "unknown".equalsIgnoreCase(methodName.trim())) {
+            return "unknown";
+        }
+        String lower = methodName.toLowerCase(java.util.Locale.ROOT);
+        if (lower.startsWith("click") || lower.startsWith("tap") || lower.startsWith("press")
+                || lower.startsWith("hover") || lower.startsWith("drag") || lower.startsWith("drop")
+                || lower.startsWith("toggle") || lower.startsWith("scroll") || lower.startsWith("swipe")) {
+            return "clickOnElement";
+        }
+        if (lower.startsWith("type") || lower.startsWith("fill") || lower.startsWith("enter")
+                || lower.startsWith("input") || lower.startsWith("send") || lower.startsWith("clear")
+                || lower.startsWith("set") || lower.startsWith("upload")) {
+            return "sendData";
+        }
+        if (lower.startsWith("select") || lower.startsWith("choose") || lower.startsWith("pick")) {
+            return "selectDropdownByText";
+        }
+        if (lower.startsWith("get") || lower.startsWith("read") || lower.startsWith("extract")
+                || lower.startsWith("fetch") || lower.startsWith("value") || lower.startsWith("text")) {
+            return "getText";
+        }
+        if (lower.startsWith("is") || lower.startsWith("verify") || lower.startsWith("assert")
+                || lower.startsWith("check") || lower.startsWith("has") || lower.startsWith("should")) {
+            return "isElementDisplayed";
+        }
+        if (lower.startsWith("wait")) {
+            return "waitForVisibility";
         }
         return "unknown";
     }

@@ -324,4 +324,72 @@ public class ElementActionsUnitTest {
             temp2.delete();
         }
     }
+
+    // ── Semantic Category & Explicit Action Overloads ──────────────────────
+
+    @Test
+    public void findWebElement_withExplicitCategory_resolvesElement() {
+        WebElement el = actions.findWebElement(LOCATOR, Ellithium.core.ai.healing.SemanticLocatorResolver.ElementCategory.CLICK);
+        Assert.assertNotNull(el);
+        Assert.assertEquals(el, mockElement);
+    }
+
+    @Test
+    public void findWebElement_withExplicitActionType_resolvesElement() {
+        WebElement el = actions.findWebElement(LOCATOR, "clickOnElement");
+        Assert.assertNotNull(el);
+        Assert.assertEquals(el, mockElement);
+    }
+
+    @Test
+    public void findClickableElement_resolvesElement() {
+        WebElement el = actions.findClickableElement(LOCATOR);
+        Assert.assertNotNull(el);
+        Assert.assertEquals(el, mockElement);
+    }
+
+    @Test
+    public void findInputElement_resolvesElement() {
+        WebElement el = actions.findInputElement(LOCATOR);
+        Assert.assertNotNull(el);
+        Assert.assertEquals(el, mockElement);
+    }
+
+    @Test
+    public void findReadableElement_resolvesElement() {
+        WebElement el = actions.findReadableElement(LOCATOR);
+        Assert.assertNotNull(el);
+        Assert.assertEquals(el, mockElement);
+    }
+
+    @Test
+    public void findSelectableElement_resolvesElement() {
+        WebElement el = actions.findSelectableElement(LOCATOR);
+        Assert.assertNotNull(el);
+        Assert.assertEquals(el, mockElement);
+    }
+
+    @Test
+    public void findWebElements_withExplicitCategory_resolvesList() {
+        List<WebElement> els = actions.findWebElements(LOCATOR, Ellithium.core.ai.healing.SemanticLocatorResolver.ElementCategory.CLICK);
+        Assert.assertNotNull(els);
+        Assert.assertEquals(els.size(), 1);
+        Assert.assertEquals(els.get(0), mockElement);
+    }
+
+    @Test
+    public void categoryToActionType_mapsAllCategoriesCorrectly() {
+        usingCategory(Ellithium.core.ai.healing.SemanticLocatorResolver.ElementCategory.CLICK, "clickOnElement");
+        usingCategory(Ellithium.core.ai.healing.SemanticLocatorResolver.ElementCategory.TYPE, "sendData");
+        usingCategory(Ellithium.core.ai.healing.SemanticLocatorResolver.ElementCategory.SELECT, "selectDropdownByText");
+        usingCategory(Ellithium.core.ai.healing.SemanticLocatorResolver.ElementCategory.READ, "getText");
+        usingCategory(Ellithium.core.ai.healing.SemanticLocatorResolver.ElementCategory.CHECK, "isElementDisplayed");
+        usingCategory(Ellithium.core.ai.healing.SemanticLocatorResolver.ElementCategory.WAIT, "waitForVisibility");
+        usingCategory(Ellithium.core.ai.healing.SemanticLocatorResolver.ElementCategory.ANY, "unknown");
+        usingCategory(null, "unknown");
+    }
+
+    private void usingCategory(Ellithium.core.ai.healing.SemanticLocatorResolver.ElementCategory cat, String expected) {
+        Assert.assertEquals(BaseActions.categoryToActionType(cat), expected);
+    }
 }

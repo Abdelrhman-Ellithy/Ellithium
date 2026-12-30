@@ -97,6 +97,25 @@ public class HealingResponseParserTest {
         Assert.assertNull(by, "Unknown strategy must return null");
     }
 
+    @Test
+    public void parseByFromExpression_seleniumColonSyntax_parsesAllStrategies() {
+        By css = HealingResponseParser.parseByFromExpression(
+                "By.cssSelector: a[href*='https://example.com/path?id=1']");
+        Assert.assertEquals(css, By.cssSelector("a[href*='https://example.com/path?id=1']"));
+
+        By xp = HealingResponseParser.parseByFromExpression("By.xpath: //*[@id=\"header\"]/nav/a[2]");
+        Assert.assertEquals(xp, By.xpath("//*[@id=\"header\"]/nav/a[2]"));
+
+        By idQuoted = HealingResponseParser.parseByFromExpression("By.id: \"footerEmailField\"");
+        Assert.assertEquals(idQuoted, By.id("footerEmailField"));
+
+        By spacedColon = HealingResponseParser.parseByFromExpression("By.name : newsletter");
+        Assert.assertEquals(spacedColon, By.name("newsletter"));
+
+        Assert.assertNull(HealingResponseParser.parseByFromExpression("By.cssSelector:   "));
+        Assert.assertNull(HealingResponseParser.parseByFromExpression("By.id()"));
+    }
+
     // ── parseMultiCandidateResponse ───────────────────────────────────────────
 
     @Test
