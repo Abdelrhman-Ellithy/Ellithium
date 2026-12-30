@@ -1,5 +1,6 @@
 package Ellithium.core.DB;
 
+import com.couchbase.client.core.error.DocumentNotFoundException;
 import com.couchbase.client.java.Bucket;
 import com.couchbase.client.java.Cluster;
 import com.couchbase.client.java.Collection;
@@ -71,8 +72,7 @@ public class CouchbaseDatabaseProviderTest {
     @Test
     public void testExecuteQueryExceptionHandling() {
         when(mockCluster.query(anyString())).thenThrow(new RuntimeException("Syntax error"));
-        Object result = couchbaseProvider.executeQuery("INVALID N1QL");
-        Assert.assertNull(result);
+        Assert.assertThrows(NoSQLRuntimeException.class, () -> couchbaseProvider.executeQuery("INVALID N1QL"));
     }
 
     @Test
@@ -107,7 +107,7 @@ public class CouchbaseDatabaseProviderTest {
         Assert.assertFalse(couchbaseProvider.exists("doc:missing"));
 
         when(mockCollection.exists("doc:err")).thenThrow(new RuntimeException("Failed"));
-        Assert.assertFalse(couchbaseProvider.exists("doc:err"));
+        Assert.assertThrows(NoSQLRuntimeException.class, () -> couchbaseProvider.exists("doc:err"));
     }
 
     @Test
@@ -116,7 +116,10 @@ public class CouchbaseDatabaseProviderTest {
         verify(mockCollection).remove("doc:to_delete");
 
         doThrow(new RuntimeException("Remove failed")).when(mockCollection).remove("doc:err");
-        Assert.assertFalse(couchbaseProvider.delete("doc:err"));
+        Assert.assertThrows(NoSQLRuntimeException.class, () -> couchbaseProvider.delete("doc:err"));
+
+        doThrow(mock(DocumentNotFoundException.class)).when(mockCollection).remove("doc:missing");
+        Assert.assertFalse(couchbaseProvider.delete("doc:missing"), "a missing document is no error");
     }
 
     @Test
@@ -125,7 +128,10 @@ public class CouchbaseDatabaseProviderTest {
         verify(mockCollection).touch(eq("doc:expire_me"), eq(Duration.ofSeconds(60)));
 
         doThrow(new RuntimeException("Touch failed")).when(mockCollection).touch(anyString(), any(Duration.class));
-        Assert.assertFalse(couchbaseProvider.expire("doc:err", 60));
+        Assert.assertThrows(NoSQLRuntimeException.class, () -> couchbaseProvider.expire("doc:err", 60));
+
+        doThrow(mock(DocumentNotFoundException.class)).when(mockCollection).touch(anyString(), any(Duration.class));
+        Assert.assertFalse(couchbaseProvider.expire("doc:missing", 60), "a missing document is no error");
     }
 
     @Test
@@ -139,9 +145,12 @@ public class CouchbaseDatabaseProviderTest {
         Assert.assertTrue(opt.isPresent());
         Assert.assertEquals(opt.get(), sample);
 
-        when(mockCollection.get("doc:unknown")).thenThrow(new RuntimeException("Not found"));
+        when(mockCollection.get("doc:unknown")).thenThrow(mock(DocumentNotFoundException.class));
         Optional<JsonObject> optMissing = couchbaseProvider.get("doc:unknown");
         Assert.assertFalse(optMissing.isPresent());
+
+        when(mockCollection.get("doc:err")).thenThrow(new RuntimeException("Timeout"));
+        Assert.assertThrows(NoSQLRuntimeException.class, () -> couchbaseProvider.get("doc:err"));
     }
 
     @Test

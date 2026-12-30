@@ -78,7 +78,7 @@ public class CouchbaseDatabaseProviderTest {
     public void testGet_WhenDocumentDoesNotExist() {
         String docId = "nonExistentDoc";
 
-        when(mockCollection.get(docId)).thenThrow(new RuntimeException("Document not found"));
+        when(mockCollection.get(docId)).thenThrow(mock(com.couchbase.client.core.error.DocumentNotFoundException.class));
 
         Optional<JsonObject> result = databaseProvider.get(docId);
 

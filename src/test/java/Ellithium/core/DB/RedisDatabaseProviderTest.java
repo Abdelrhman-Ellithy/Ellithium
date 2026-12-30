@@ -14,7 +14,7 @@ import java.util.Map;
 import java.util.Set;
 
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 
@@ -58,8 +58,7 @@ public class RedisDatabaseProviderTest {
     @Test
     public void testExecuteQueryExceptionHandling() {
         when(mockPool.getResource()).thenThrow(new RuntimeException("Connection refused"));
-        Object result = redisProvider.executeQuery("user:999");
-        Assert.assertNull(result);
+        Assert.assertThrows(NoSQLRuntimeException.class, () -> redisProvider.executeQuery("user:999"));
     }
 
     @Test
@@ -97,10 +96,10 @@ public class RedisDatabaseProviderTest {
 
         // Error branches
         when(mockJedis.exists(anyString())).thenThrow(new RuntimeException("Failure"));
-        Assert.assertFalse(redisProvider.exists("session:err"));
+        Assert.assertThrows(NoSQLRuntimeException.class, () -> redisProvider.exists("session:err"));
 
         when(mockJedis.del(anyString())).thenThrow(new RuntimeException("Failure"));
-        Assert.assertFalse(redisProvider.delete("session:err"));
+        Assert.assertThrows(NoSQLRuntimeException.class, () -> redisProvider.delete("session:err"));
     }
 
     @Test
@@ -111,8 +110,8 @@ public class RedisDatabaseProviderTest {
         when(mockJedis.expire("token:1", 300)).thenReturn(0L);
         Assert.assertFalse(redisProvider.expire("token:1", 300));
 
-        when(mockJedis.expire(anyString(), anyInt())).thenThrow(new RuntimeException("Failure"));
-        Assert.assertFalse(redisProvider.expire("token:err", 300));
+        when(mockJedis.expire(anyString(), anyLong())).thenThrow(new RuntimeException("Failure"));
+        Assert.assertThrows(NoSQLRuntimeException.class, () -> redisProvider.expire("token:err", 300));
     }
 
     @Test
@@ -129,9 +128,9 @@ public class RedisDatabaseProviderTest {
             redisProvider.set("errKey", "errVal");
         });
 
-        // Error on get returns null
+        // Error on get throws as well: null means "no such key"
         when(mockJedis.get("errKey")).thenThrow(new RuntimeException("Failed"));
-        Assert.assertNull(redisProvider.get("errKey"));
+        Assert.assertThrows(NoSQLRuntimeException.class, () -> redisProvider.get("errKey"));
     }
 
     @Test
@@ -161,7 +160,7 @@ public class RedisDatabaseProviderTest {
         });
 
         when(mockJedis.hgetAll("errHash")).thenThrow(new RuntimeException("Failed"));
-        Assert.assertTrue(redisProvider.hgetAll("errHash").isEmpty());
+        Assert.assertThrows(NoSQLRuntimeException.class, () -> redisProvider.hgetAll("errHash"));
     }
 
     @Test
@@ -178,8 +177,8 @@ public class RedisDatabaseProviderTest {
             redisProvider.lpush("errQueue", "t1");
         });
 
-        when(mockJedis.lrange(eq("errQueue"), anyInt(), anyInt())).thenThrow(new RuntimeException("Failed"));
-        Assert.assertTrue(redisProvider.lrange("errQueue", 0, 5).isEmpty());
+        when(mockJedis.lrange(eq("errQueue"), anyLong(), anyLong())).thenThrow(new RuntimeException("Failed"));
+        Assert.assertThrows(NoSQLRuntimeException.class, () -> redisProvider.lrange("errQueue", 0, 5));
     }
 
     @Test
@@ -197,7 +196,7 @@ public class RedisDatabaseProviderTest {
         });
 
         when(mockJedis.smembers("errTags")).thenThrow(new RuntimeException("Failed"));
-        Assert.assertTrue(redisProvider.smembers("errTags").isEmpty());
+        Assert.assertThrows(NoSQLRuntimeException.class, () -> redisProvider.smembers("errTags"));
     }
 
     @Test

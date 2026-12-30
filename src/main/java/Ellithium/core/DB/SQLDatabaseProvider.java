@@ -344,7 +344,7 @@ public class SQLDatabaseProvider implements SQLProvider {
      * Executes a SQL query and returns the results.
      * @param query SQL query to execute
      * @return CachedRowSet containing query results
-     * @throws SQLException if query execution fails
+     * @throws SQLRuntimeException if the query fails, for example because a table or a column does not exist
      */
     public CachedRowSet executeQuery(String query) throws SQLException {
         validateConnection();
@@ -362,11 +362,6 @@ public class SQLDatabaseProvider implements SQLProvider {
                 return rowSet;
             } catch (SQLException e) {
                 String errorMsg = e.getMessage().toLowerCase();
-                if (errorMsg.contains("no such table") ||
-                        errorMsg.contains("table not found") ||
-                        errorMsg.contains("does not exist")) {
-                    return rowSet; // Return empty result set for missing tables
-                }
                 if (errorMsg.contains("syntax error") ||
                         errorMsg.contains("sql error")) {
                     throw new SQLException("Invalid SQL syntax: " + e.getMessage(), e);
@@ -438,9 +433,7 @@ public class SQLDatabaseProvider implements SQLProvider {
             Reporter.log("Retrieved column names for table: " + tableName, LogLevel.INFO_BLUE);
 
         } catch (SQLException e) {
-            Reporter.log("Failed to retrieve column names for table: " + tableName, LogLevel.ERROR);
-            Reporter.log("SQL State: " + e.getSQLState(), LogLevel.ERROR);
-            Reporter.log("Error Message: " + e.getMessage(), LogLevel.ERROR);
+            handleSQLException("Failed to retrieve column names for table: " + tableName, e);
         }
         return columnNames;
     }
@@ -460,9 +453,7 @@ public class SQLDatabaseProvider implements SQLProvider {
                 columnNames.add(columns.getString("COLUMN_NAME"));
             }
         } catch (SQLException e) {
-            Reporter.log("Failed to retrieve column names for table: " + tableName, LogLevel.ERROR);
-            Reporter.log("SQL State: " + e.getSQLState(), LogLevel.ERROR);
-            Reporter.log("Error Message: " + e.getMessage(), LogLevel.ERROR);
+            handleSQLException("Failed to retrieve column names for table: " + tableName, e);
         }
         return columnNames;
     }
@@ -471,6 +462,7 @@ public class SQLDatabaseProvider implements SQLProvider {
      * Gets the total number of rows in a table.
      * @param tableName The name of the table
      * @return Number of rows in the table
+     * @throws SQLRuntimeException if the rows cannot be counted, for example because the table does not exist
      */
     public int getRowCount(String tableName) {
         validateTableName(tableName);
@@ -484,9 +476,7 @@ public class SQLDatabaseProvider implements SQLProvider {
             }
             Reporter.log("Row count for table " + tableName + ": " + rowCount, LogLevel.INFO_BLUE);
         } catch (SQLException e) {
-            Reporter.log("Failed to retrieve row count for table: " + tableName, LogLevel.ERROR);
-            Reporter.log("SQL State: " + e.getSQLState(), LogLevel.ERROR);
-            Reporter.log("Error Message: " + e.getMessage(), LogLevel.ERROR);
+            handleSQLException("Failed to retrieve row count for table: " + tableName, e);
         }
         return rowCount;
     }
@@ -508,9 +498,7 @@ public class SQLDatabaseProvider implements SQLProvider {
             Reporter.log("Retrieved column data types for table: " + tableName, LogLevel.INFO_BLUE);
 
         } catch (SQLException e) {
-            Reporter.log("Failed to retrieve column data types for table: " + tableName, LogLevel.ERROR);
-            Reporter.log("SQL State: " + e.getSQLState(), LogLevel.ERROR);
-            Reporter.log("Error Message: " + e.getMessage(), LogLevel.ERROR);
+            handleSQLException("Failed to retrieve column data types for table: " + tableName, e);
         }
         return columnDataTypes;
     }
@@ -532,9 +520,7 @@ public class SQLDatabaseProvider implements SQLProvider {
             Reporter.log("Retrieved primary keys for table: " + tableName, LogLevel.INFO_BLUE);
 
         } catch (SQLException e) {
-            Reporter.log("Failed to retrieve primary keys for table: " + tableName, LogLevel.ERROR);
-            Reporter.log("SQL State: " + e.getSQLState(), LogLevel.ERROR);
-            Reporter.log("Error Message: " + e.getMessage(), LogLevel.ERROR);
+            handleSQLException("Failed to retrieve primary keys for table: " + tableName, e);
         }
         return primaryKeys;
     }
@@ -556,9 +542,7 @@ public class SQLDatabaseProvider implements SQLProvider {
             Reporter.log("Retrieved foreign keys for table: " + tableName, LogLevel.INFO_BLUE);
 
         } catch (SQLException e) {
-            Reporter.log("Failed to retrieve foreign keys for table: " + tableName, LogLevel.ERROR);
-            Reporter.log("SQL State: " + e.getSQLState(), LogLevel.ERROR);
-            Reporter.log("Error Message: " + e.getMessage(), LogLevel.ERROR);
+            handleSQLException("Failed to retrieve foreign keys for table: " + tableName, e);
         }
         return foreignKeys;
     }
@@ -603,6 +587,7 @@ public class SQLDatabaseProvider implements SQLProvider {
     /**
      * Creates a new table in the database.
      * @param createTableSQL The CREATE TABLE SQL statement
+     * @throws SQLRuntimeException if the statement fails
      */
     public void createTable(String createTableSQL) {
         try (Connection connection = dataSource.getConnection();
@@ -610,8 +595,7 @@ public class SQLDatabaseProvider implements SQLProvider {
             statement.execute(createTableSQL);
             Reporter.log("Table created successfully with SQL: " + createTableSQL, LogLevel.INFO_BLUE);
         } catch (SQLException e) {
-            Reporter.log("Failed to create table with SQL: " + createTableSQL, LogLevel.ERROR);
-            Reporter.log("Error Message: " + e.getMessage(), LogLevel.ERROR);
+            handleSQLException("Failed to create table with SQL: " + createTableSQL, e);
         }
     }
 
