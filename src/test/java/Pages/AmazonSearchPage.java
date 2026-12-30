@@ -1,6 +1,5 @@
 package Pages;
 
-import Ellithium.Utilities.helpers.JsonHelper;
 import Ellithium.Utilities.interactions.DriverActions;
 import org.openqa.selenium.By;
 import org.openqa.selenium.WebDriver;
@@ -20,7 +19,7 @@ public class AmazonSearchPage {
 
     public AmazonSearchPage(WebDriver driver) {
         driverActions = new DriverActions<>(driver);
-        driverActions.navigation().navigateToUrl(JsonHelper.getJsonKeyValue("src/test/resources/TestData/TestData.json", "baseUrl"));
+        driverActions.navigation().navigateToUrl("https://www.amazon.eg/-/en/");
     }
 
     public void searchForItem(String itemName) {
