@@ -95,10 +95,8 @@
         <AllureVersion>3.2.0</AllureVersion>
         <aspectj.version>1.9.20.1</aspectj.version>
         <CSV>1.14.1</CSV>
-        <ApachePOI>5.5.1</ApachePOI>
-        <restversion>7.0.0</restversion>
         <ApachePOI>6.0.1</ApachePOI>
-        <restversion>6.3.0</restversion>
+        <restversion>7.0.1</restversion>
         <Cucumber>8.1.0</Cucumber>
         <cucumberTsetNG>8.1.0</cucumberTsetNG>
         <hamcrestversion>3.0</hamcrestversion>
@@ -270,12 +268,6 @@
             <artifactId>pdfbox</artifactId>
             <version>${PDFBoxVersion}</version>
             <scope>compile</scope>
-            <exclusions>
-                <exclusion>
-                    <groupId>commons-logging</groupId>
-                    <artifactId>commons-logging</artifactId>
-                </exclusion>
-            </exclusions>
         </dependency>
         <dependency>
             <groupId>io.cucumber</groupId>
@@ -341,6 +333,29 @@
                 <exclusion>
                     <groupId>org.hamcrest</groupId>
                     <artifactId>hamcrest-core</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+        <!-- since 7.0 the JSON and XML path engines (jsonPath(), xmlPath(), path(..), body("a.b", ..)) are separate modules -->
+        <dependency>
+            <groupId>io.rest-assured</groupId>
+            <artifactId>json-path-gpath</artifactId>
+            <version>${restversion}</version>
+            <exclusions>
+                <exclusion>
+                    <groupId>org.slf4j</groupId>
+                    <artifactId>slf4j-api</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+        <dependency>
+            <groupId>io.rest-assured</groupId>
+            <artifactId>xml-path-gpath</artifactId>
+            <version>${restversion}</version>
+            <exclusions>
+                <exclusion>
+                    <groupId>org.slf4j</groupId>
+                    <artifactId>slf4j-api</artifactId>
                 </exclusion>
             </exclusions>
         </dependency>
