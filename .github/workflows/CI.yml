@@ -88,7 +88,7 @@ jobs:
           java-version: 25
       - uses: ./.github/actions/cleanup
       - name: Run API Tests
-        run: mvn test -Dtest="BookingAPITests,ContactListAPITests" -Dsurefire.parallel=classes -Dmaven.test.failure.ignore=true
+        run: mvn test -Dtest="BookingAPITests,ContactListAPITests" -Dsurefire.parallel=classes -Dmaven.test.failure.ignore=false
       - uses: ./.github/actions/test-results
         with:
           artifact-name: ubuntu-api-test-results
