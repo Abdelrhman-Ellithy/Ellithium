@@ -2,7 +2,7 @@ package Ellithium.Utilities.helpers;
 
 import Ellithium.core.logging.LogLevel;
 import Ellithium.core.reporting.Reporter;
-import org.apache.commons.lang3.SystemUtils;
+import Ellithium.config.Internal.OperatingSystem;
 import java.io.*;
 import java.nio.file.*;
 import java.util.*;
@@ -170,11 +170,11 @@ public class CommandExecutor {
      */
     private static void executeOSSpecificOpen(String filePath) throws IOException {
         String[] command;
-        if (SystemUtils.IS_OS_WINDOWS) {
+        if (OperatingSystem.IS_WINDOWS) {
             command = new String[]{"cmd", "/c", "start", "", filePath};
-        } else if (SystemUtils.IS_OS_MAC) {
+        } else if (OperatingSystem.IS_MAC) {
             command = new String[]{"open", filePath};
-        } else if (SystemUtils.IS_OS_LINUX) {
+        } else if (OperatingSystem.IS_LINUX) {
             command = new String[]{"xdg-open", filePath};
         } else {
             throw new UnsupportedOperationException("Unsupported operating system");
@@ -205,7 +205,7 @@ public class CommandExecutor {
         List<String> processes = new ArrayList<>();
         try {
             String[] command;
-            if (SystemUtils.IS_OS_WINDOWS) {
+            if (OperatingSystem.IS_WINDOWS) {
                 command = new String[]{"tasklist"};
             } else {
                 command = new String[]{"ps", "aux"};
@@ -234,7 +234,7 @@ public class CommandExecutor {
         }
         try {
             String[] command;
-            if (SystemUtils.IS_OS_WINDOWS) {
+            if (OperatingSystem.IS_WINDOWS) {
                 command = new String[]{"taskkill", "/F", "/PID", processId.trim()};
             } else {
                 command = new String[]{"kill", "-9", processId.trim()};
@@ -371,7 +371,7 @@ public class CommandExecutor {
     }
     
     private static String[] buildScriptCommand(String scriptPath) {
-        if (SystemUtils.IS_OS_WINDOWS) {
+        if (OperatingSystem.IS_WINDOWS) {
             if (scriptPath.endsWith(".bat") || scriptPath.endsWith(".cmd")) {
                 return new String[]{"cmd", "/c", scriptPath};
             } else if (scriptPath.endsWith(".ps1")) {
@@ -399,7 +399,7 @@ public class CommandExecutor {
      */
     public static void setEnvironmentVariable(String key, String value) {
         try {
-            if (SystemUtils.IS_OS_WINDOWS) {
+            if (OperatingSystem.IS_WINDOWS) {
                 executeCommand("setx " + key + " " + value);
             } else {
                 executeCommand("export " + key + "=" + value);
@@ -421,7 +421,7 @@ public class CommandExecutor {
         }
         try {
             String command;
-            if (SystemUtils.IS_OS_WINDOWS) {
+            if (OperatingSystem.IS_WINDOWS) {
                 command = "tasklist /FI \"IMAGENAME eq " + processName.trim() + "\"";
             } else {
                 command = "pgrep " + processName.trim();
@@ -441,7 +441,7 @@ public class CommandExecutor {
      */
     private static ProcessBuilder getProcessBuilder(String[] command) {
         List<String> commandList = new ArrayList<>();
-        if (SystemUtils.IS_OS_WINDOWS) {
+        if (OperatingSystem.IS_WINDOWS) {
             commandList.add("cmd.exe");
             commandList.add("/c");
             Collections.addAll(commandList, command);

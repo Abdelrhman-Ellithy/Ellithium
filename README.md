@@ -103,7 +103,7 @@ If the library is missing, the error message shows the exact dependency to add, 
 - **CI/CD Integration**: Seamless integration with popular CI/CD tools such as **Jenkins**, **GitHub Actions**, and **GitLab**.
 - **Cloud Mobile Device Test Labs**: Reliable execution with cloud platforms such as **BrowserStack**, **LambdaTest**, and **Sauce Labs** with mobile app uploader.
 - **Automatic Video Recording**: Configurable Web and Mobile execution Recording in synchronous and asynchronous modes based on video recording attachment flag.
-- **Test Data Generation**: Dynamically generate test data using **Java Faker** for realistic names, emails, addresses, and more.
+- **Test Data Generation**: Generate realistic names, emails, addresses, valid card numbers and IBANs, policy-based passwords, boundary and invalid values with the built-in **TestDataGenerator**: no extra library, and repeatable with a seed.
 - **Email Notifications**: Automated SMTP email delivery with rich HTML reports and configurable triggers.
 - **Slack Integration**: Webhook-based notifications with structured messages and channel targeting.
 - **Exception Handling**: Robust mechanisms for capturing exceptions during test execution.

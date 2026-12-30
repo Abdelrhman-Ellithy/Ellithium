@@ -7,7 +7,7 @@ import Ellithium.core.ai.config.AIConfigLoader;
 import Ellithium.core.driver.DriverConfiguration;
 import Ellithium.core.driver.DriverFactory;
 import Ellithium.core.logging.Logger;
-import org.apache.commons.lang3.SystemUtils;
+import Ellithium.config.Internal.OperatingSystem;
 import org.openqa.selenium.Capabilities;
 import org.openqa.selenium.HasCapabilities;
 import org.openqa.selenium.WebDriver;
@@ -84,7 +84,7 @@ public final class AllureEnvironmentManager {
         props.setProperty("Java.Version",
                 System.getProperty("java.version") + " (" + System.getProperty("java.vendor") + ")");
         props.setProperty("Operating.System",
-                SystemUtils.OS_NAME + " " + SystemUtils.OS_VERSION + " (" + System.getProperty("os.arch") + ")");
+                OperatingSystem.NAME + " " + OperatingSystem.VERSION + " (" + System.getProperty("os.arch") + ")");
 
         try {
             props.setProperty("Host.Name", InetAddress.getLocalHost().getHostName());
