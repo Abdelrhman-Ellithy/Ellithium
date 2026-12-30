@@ -245,19 +245,31 @@ import org.testng.annotations.DataProvider;
 import org.testng.annotations.Test;
 
 public class NameRuleTests {
+    /** Stands for your application: a form, an API call or a class. */
+    private static boolean accepted(String name) {
+        return name.matches("[a-z]{1,50}");
+    }
+
     @DataProvider
-    public Object[][] allowedNames() {
+    public Object[][] names() {
         return TestDataGenerator.getBoundaryStrings(1, 50).stream()
-                .filter(name -> !name.isEmpty() && name.length() <= 50)
-                .map(name -> new Object[]{name})
+                .map(name -> new Object[]{name, name.length() >= 1 && name.length() <= 50})
                 .toArray(Object[][]::new);
     }
 
-    @Test(dataProvider = "allowedNames")
-    public void aNameWithinTheLimitsIsAccepted(String name) {
+    @Test(dataProvider = "names")
+    public void onlyOneToFiftyLettersAreAccepted(String name, boolean expected) {
+        AssertionExecutor.hard.assertEquals(accepted(name), expected, "a name with " + name.length() + " letters");
+    }
+
+    @Test
+    public void aGeneratedPasswordFollowsEveryRule() {
+        String password = TestDataGenerator.getRandomPassword(12, 16, true, true, true);
+
         AssertionExecutor.soft checks = new AssertionExecutor.soft();
-        checks.assertFalse(name.isBlank(), "name has text");
-        checks.assertTrue(name.length() <= 50, "name is short enough");
+        checks.assertTrue(password.length() >= 12, "long enough");
+        checks.assertTrue(password.chars().anyMatch(Character::isUpperCase), "has a capital letter");
+        checks.assertTrue(password.chars().anyMatch(Character::isDigit), "has a digit");
         checks.assertAll();
     }
 }
