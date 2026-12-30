@@ -5,6 +5,7 @@ import Ellithium.Utilities.helpers.JsonHelper;
 import Ellithium.config.management.ConfigContext;
 import Ellithium.core.logging.Logger;
 import io.restassured.http.ContentType;
+import io.restassured.path.json.JsonPath;
 
 import static Ellithium.core.reporting.internal.Colors.*;
 import static io.restassured.RestAssured.given;
@@ -15,7 +16,11 @@ public class VersionChecker {
                 baseUri("https://api.github.com").and().basePath("repos/Abdelrhman-Ellithy/Ellithium/releases/")
                     .accept(ContentType.JSON)
                 .when().get("latest");
-        return response.jsonPath().getString("name");
+        return releaseVersion(response.asString());
+    }
+    /** The version of a GitHub release is its tag. Its title is free text, such as "Ellithium 3.0.0 & JDK 25 Baseline". */
+    static String releaseVersion(String releaseJson) {
+        return JsonPath.from(releaseJson).getString("tag_name");
     }
     static boolean isOlderVersion(String currentVersion, String latestVersion) {
         if (currentVersion == null || latestVersion == null) return false;
