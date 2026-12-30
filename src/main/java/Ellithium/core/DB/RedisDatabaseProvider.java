@@ -34,6 +34,7 @@ public class RedisDatabaseProvider implements NoSQLDatabaseProvider {
         if (connectionString == null || connectionString.isBlank()) {
             throw new IllegalArgumentException("Redis connection string cannot be null or empty.");
         }
+        DatabaseLibrary.REDIS.require(NoSQLRuntimeException::new);
         try {
             if (connectionString.startsWith("redis://") || connectionString.startsWith("rediss://")) {
                 this.jedisPool = new JedisPool(new URI(connectionString));
@@ -56,6 +57,7 @@ public class RedisDatabaseProvider implements NoSQLDatabaseProvider {
      * @param port the Redis port
      */
     public RedisDatabaseProvider(String host, int port) {
+        DatabaseLibrary.REDIS.require(NoSQLRuntimeException::new);
         Reporter.log("Initializing Redis connection to " + host + ":" + port, LogLevel.INFO_YELLOW);
         this.jedisPool = createJedisPool(host, port);
         Reporter.log("Redis connection initialized successfully", LogLevel.INFO_YELLOW);
