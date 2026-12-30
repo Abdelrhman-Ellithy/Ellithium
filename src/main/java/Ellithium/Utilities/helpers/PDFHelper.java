@@ -10,6 +10,7 @@ import org.apache.pdfbox.pdmodel.font.PDType1Font;
 import org.apache.pdfbox.pdmodel.graphics.image.PDImageXObject;
 import org.apache.pdfbox.pdmodel.interactive.form.PDAcroForm;
 import org.apache.pdfbox.text.PDFTextStripper;
+import org.apache.pdfbox.text.TextPosition;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Path;
@@ -133,7 +134,7 @@ public class PDFHelper {
         synchronized (getFileLock(filePath)) {
             try (PDDocument document = PDDocument.load(file)) {
                 PDPage page = document.getPage(document.getNumberOfPages() - 1);
-                float yPosition = findLastYPosition(page);
+                float yPosition = nextLinePosition(document, page);
                 PDPageContentStream contentStream = new PDPageContentStream(document, page, PDPageContentStream.AppendMode.APPEND, true);
                 contentStream.beginText();
                 contentStream.setFont(PDType1Font.HELVETICA, 12);
@@ -175,8 +176,20 @@ public class PDFHelper {
         }
     }
 
-    private static float findLastYPosition(PDPage page) {
-        return 700;
+    /** The position one line below the lowest text of the page, or the top line if the page has no text. */
+    private static float nextLinePosition(PDDocument document, PDPage page) throws IOException {
+        float[] lowest = {Float.MAX_VALUE};
+        PDFTextStripper positions = new PDFTextStripper() {
+            @Override
+            protected void processTextPosition(TextPosition text) {
+                if (!text.getUnicode().isBlank()) lowest[0] = Math.min(lowest[0], text.getTextMatrix().getTranslateY());
+            }
+        };
+        int number = document.getPages().indexOf(page) + 1;
+        positions.setStartPage(number);
+        positions.setEndPage(number);
+        positions.getText(document);
+        return lowest[0] == Float.MAX_VALUE ? 700 : lowest[0] - 15;
     }
 
     /**

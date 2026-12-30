@@ -375,4 +375,84 @@ public class PDFHelperTests {
             Files.deleteIfExists(Path.of(TEST_DIR + "nested"));
         }
     }
+
+    private static List<String> lines(String text) { return text.lines().map(String::strip).filter(l -> !l.isEmpty()).toList(); }
+
+    @Test(groups = {"pdf"})
+    public void testAppendToPdf_continuesBelowTheExistingText() {
+        PDFHelper.writePdf(OUTPUT_PDF, List.of("one", "two"));
+        PDFHelper.appendToPdf(OUTPUT_PDF, List.of("three", "four"));
+        PDFHelper.appendToPdf(OUTPUT_PDF, List.of("five"));
+        assertEquals(lines(PDFHelper.readPdf(OUTPUT_PDF)), List.of("one", "two", "three", "four", "five"));
+        assertEquals(PDFHelper.getPageCount(OUTPUT_PDF), 1);
+    }
+
+    @Test(groups = {"pdf"})
+    public void testAppendToPdf_startsANewPageWhenTheLastOneIsFull() {
+        List<String> full = java.util.stream.IntStream.rangeClosed(1, 41).mapToObj(i -> "row " + i).toList();
+        PDFHelper.writePdf(OUTPUT_PDF, full);
+        assertEquals(PDFHelper.getPageCount(OUTPUT_PDF), 1);
+        PDFHelper.appendToPdf(OUTPUT_PDF, List.of("next page"));
+        assertEquals(PDFHelper.getPageCount(OUTPUT_PDF), 2);
+        assertEquals(lines(PDFHelper.readPdf(OUTPUT_PDF)).size(), 42);
+        PDFHelper.addBlankPages(OUTPUT_PDF, 1);
+        PDFHelper.appendToPdf(OUTPUT_PDF, List.of("on the blank page"));
+        assertEquals(PDFHelper.getPageCount(OUTPUT_PDF), 3);
+        assertTrue(PDFHelper.readPdf(OUTPUT_PDF).contains("on the blank page"));
+    }
+
+    @Test(groups = {"pdf"})
+    public void testAddImageToPdf_drawsTheImageAtItsPlace() throws IOException {
+        Path image = Files.createTempFile("ellithium", ".png");
+        try {
+            java.awt.image.BufferedImage blue = new java.awt.image.BufferedImage(10, 10, java.awt.image.BufferedImage.TYPE_INT_RGB);
+            for (int i = 0; i < 100; i++) blue.setRGB(i % 10, i / 10, 0x0000FF);
+            javax.imageio.ImageIO.write(blue, "png", image.toFile());
+            PDFHelper.addImageToPdf(TEST_PDF, OUTPUT_PDF, image.toString(), 100, 200, 50, 50);
+            try (PDDocument document = PDDocument.load(new File(OUTPUT_PDF))) {
+                java.awt.image.BufferedImage page = new org.apache.pdfbox.rendering.PDFRenderer(document).renderImage(0);
+                assertEquals(page.getRGB(125, page.getHeight() - 225) & 0xFFFFFF, 0x0000FF);
+                assertEquals(page.getRGB(175, page.getHeight() - 225) & 0xFFFFFF, 0xFFFFFF);
+            }
+            assertTrue(PDFHelper.readPdf(OUTPUT_PDF).contains("Test Content"));
+        } finally {
+            Files.deleteIfExists(image);
+        }
+    }
+
+    @Test(groups = {"pdf"})
+    public void testFlattenFormFields_keepsTheValueAndRemovesTheField() throws IOException {
+        try (PDDocument document = new PDDocument()) {
+            PDPage page = new PDPage();
+            document.addPage(page);
+            var form = new org.apache.pdfbox.pdmodel.interactive.form.PDAcroForm(document);
+            document.getDocumentCatalog().setAcroForm(form);
+            var resources = new org.apache.pdfbox.pdmodel.PDResources();
+            resources.put(org.apache.pdfbox.cos.COSName.getPDFName("Helv"), PDType1Font.HELVETICA);
+            form.setDefaultResources(resources);
+            form.setDefaultAppearance("/Helv 12 Tf 0 g");
+            var field = new org.apache.pdfbox.pdmodel.interactive.form.PDTextField(form);
+            field.setPartialName("city");
+            form.getFields().add(field);
+            var widget = field.getWidgets().get(0);
+            widget.setRectangle(new PDRectangle(50, 700, 200, 20));
+            widget.setPage(page);
+            page.getAnnotations().add(widget);
+            field.setValue("Field value");
+            document.save(TEST_PDF);
+        }
+        PDFHelper.flattenFormFields(TEST_PDF, OUTPUT_PDF);
+        try (PDDocument document = PDDocument.load(new File(OUTPUT_PDF))) {
+            var form = document.getDocumentCatalog().getAcroForm();
+            assertTrue(form == null || form.getFields().isEmpty(), "no field is left");
+        }
+        assertEquals(lines(PDFHelper.readPdf(OUTPUT_PDF)), List.of("Field value"));
+    }
+
+    @Test(groups = {"pdf"})
+    public void testCompressPDF_keepsTheContent() {
+        PDFHelper.compressPDF(TEST_PDF, OUTPUT_PDF);
+        assertEquals(PDFHelper.getPageCount(OUTPUT_PDF), PDFHelper.getPageCount(TEST_PDF));
+        assertEquals(PDFHelper.readPdf(OUTPUT_PDF), PDFHelper.readPdf(TEST_PDF));
+    }
 }
