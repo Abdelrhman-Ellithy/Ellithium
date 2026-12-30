@@ -24,19 +24,10 @@ public class SQLDatabaseProvider implements SQLProvider {
     private final String dataBaseName;
     private final String serverIP;
     private final SQLDBType dbType;
-    private static final Map<SQLDBType, String> dbTypeConnectionMap = new HashMap<>();
     private static final Map<SQLDBType, Properties> dbTypeProperties = new HashMap<>();
     private final ThreadLocal<Connection> transactionConnection = new ThreadLocal<>();
 
     static {
-        dbTypeConnectionMap.put(SQLDBType.MY_SQL, "jdbc:mysql://");
-        dbTypeConnectionMap.put(SQLDBType.SQL_SERVER, "jdbc:sqlserver://");
-        dbTypeConnectionMap.put(SQLDBType.POSTGRES_SQL, "jdbc:postgresql://");
-        dbTypeConnectionMap.put(SQLDBType.ORACLE_SID, "jdbc:oracle:thin:@");
-        dbTypeConnectionMap.put(SQLDBType.ORACLE_SERVICE_NAME, "jdbc:oracle:thin:@//");
-        dbTypeConnectionMap.put(SQLDBType.IBM_DB2, "jdbc:db2://");
-        dbTypeConnectionMap.put(SQLDBType.SQLITE, "jdbc:sqlite:");
-
         // Initialize database-specific properties
         Properties mysqlProps = new Properties();
         mysqlProps.setProperty("useSSL", "false");
@@ -79,7 +70,7 @@ public class SQLDatabaseProvider implements SQLProvider {
         this.dbType = dbType;
 
         // Initialize the connection pool
-        HikariConfig config = createHikariConfig(dbType, dbTypeConnectionMap.get(this.dbType) + this.serverIP + ":" + this.port + "/" + this.dataBaseName);
+        HikariConfig config = createHikariConfig(dbType, jdbcUrl(dbType, serverIP, port, dataBaseName));
         this.dataSource = new HikariDataSource(config);
         Reporter.log("Initialized SQLDatabaseProvider with HikariCP connection pool.", LogLevel.INFO_BLUE);
     }
@@ -115,9 +106,26 @@ public class SQLDatabaseProvider implements SQLProvider {
         }
 
         // Initialize the connection pool
-        HikariConfig config = createHikariConfig(dbType, dbTypeConnectionMap.get(dbType) + dataBaseName);
+        HikariConfig config = createHikariConfig(dbType, "jdbc:sqlite:" + dataBaseName);
         this.dataSource = new HikariDataSource(config);
         Reporter.log("Initialized SQLDatabaseProvider with HikariCP connection pool.", LogLevel.INFO_BLUE);
+    }
+
+    /**
+     * Builds the address in the format of each database. Without a port, the default port of the database is used.
+     */
+    static String jdbcUrl(SQLDBType dbType, String server, String port, String database) {
+        boolean noPort = port == null || port.isBlank();
+        String address = noPort ? server : server + ":" + port;
+        return switch (dbType) {
+            case MY_SQL -> "jdbc:mysql://" + address + "/" + database;
+            case POSTGRES_SQL -> "jdbc:postgresql://" + address + "/" + database;
+            case SQL_SERVER -> "jdbc:sqlserver://" + address + ";databaseName=" + database;
+            case ORACLE_SID -> "jdbc:oracle:thin:@" + server + ":" + (noPort ? "1521" : port) + ":" + database;
+            case ORACLE_SERVICE_NAME -> "jdbc:oracle:thin:@//" + address + "/" + database;
+            case IBM_DB2 -> "jdbc:db2://" + address + "/" + database;
+            case SQLITE -> "jdbc:sqlite:" + database;
+        };
     }
 
     /**
