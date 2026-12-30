@@ -387,6 +387,7 @@
             <groupId>com.microsoft.sqlserver</groupId>
             <artifactId>mssql-jdbc</artifactId>
             <version>${mssqlVersion}</version>
+            <optional>true</optional>
         </dependency>
         <!-- Modern Jakarta Mail implementation for notifications -->
         <dependency>
