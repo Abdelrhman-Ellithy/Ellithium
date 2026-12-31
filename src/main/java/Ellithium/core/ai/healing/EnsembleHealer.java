@@ -123,6 +123,21 @@ public class EnsembleHealer {
         if (initialized) return;
         initialized = true;
 
+        // The model takes the longest to decrypt, so the tokenizer and the ranking files are loaded at the same time.
+        final java.util.concurrent.FutureTask<Boolean> tokenizerTask = new java.util.concurrent.FutureTask<>(() -> {
+            byte[] tokenizerBytes = tokenizerBytes();
+            if (tokenizerBytes == null) return false;
+            initTokenizer(tokenizerBytes);
+            return true;
+        });
+        if (Ellithium.core.ai.crypto.ModelDecryptor.isModelResourcePresent()) {
+            Thread.ofPlatform().daemon(true).name("ellithium-tokenizer-init").start(() -> {
+                tokenizerTask.run();
+                TreeFusion.available();
+                BayesGate.minPool();
+            });
+        }
+
         byte[] modelBytes = Ellithium.core.ai.crypto.ModelDecryptor.decryptModel();
         if (modelBytes == null) {
             Reporter.log("[LOCAL AI MODEL] Model not found — Tier 2 unavailable", LogLevel.WARN);
@@ -130,19 +145,17 @@ public class EnsembleHealer {
         }
 
         try {
-            byte[] tokenizerBytes = Ellithium.core.ai.crypto.ModelDecryptor.loadTokenizer();
-            if (tokenizerBytes == null) {
-                String extTok = EXTERNAL_MODEL_DIR + "/tokenizer.json";
-                try (java.io.InputStream is = new java.io.FileInputStream(extTok)) {
-                    tokenizerBytes = readAllBytes(is);
-                } catch (Exception ignored) {}
-            }
-            if (tokenizerBytes == null) {
+            initOrtSession(modelBytes);
+            if (!loaded(tokenizerTask)) {
                 Reporter.log("[LOCAL AI MODEL] Tokenizer not found — Tier 2 unavailable", LogLevel.WARN);
                 return;
             }
+            available = true;
+            // Warmup inference: forces ORT JIT compilation so the first real heal
+            // doesn't pay a 2-5× latency penalty. It runs before the pool grows, so it has the cores for itself.
+            try { embed("warmup click button input", false); } catch (Exception ignored) {}
+            Reporter.log("[LOCAL AI MODEL] Tier 2 ready", LogLevel.INFO_GREEN);
 
-            initOrtSession(modelBytes);
             // Create SESSION_POOL_SIZE-1 additional sessions on a daemon thread so the pool
             // reaches its configured depth without blocking suite startup.
             final int extraSessions = SESSION_POOL_SIZE - 1;
@@ -193,12 +206,6 @@ public class EnsembleHealer {
             } else {
                 java.util.Arrays.fill(modelBytes, (byte) 0);
             }
-            initTokenizer(tokenizerBytes);
-            available = true;
-            // Warmup inference: forces ORT JIT compilation so the first real heal
-            // doesn't pay a 2-5× latency penalty.
-            try { embed("warmup click button input", false); } catch (Exception ignored) {}
-            Reporter.log("[LOCAL AI MODEL] Tier 2 ready", LogLevel.INFO_GREEN);
 
         } catch (ClassNotFoundException e) {
             Reporter.log("[LOCAL AI MODEL] Required JARs not on classpath (onnxruntime / djl-tokenizers): "
@@ -209,6 +216,25 @@ public class EnsembleHealer {
         } catch (Throwable t) {
             Reporter.log("[LOCAL AI MODEL] Init failed (native/JVM error): " + t.getClass().getSimpleName()
                     + ": " + t.getMessage() + " — Tier 2 unavailable", LogLevel.WARN);
+        }
+    }
+
+    private static byte[] tokenizerBytes() {
+        byte[] bytes = Ellithium.core.ai.crypto.ModelDecryptor.loadTokenizer();
+        if (bytes == null) {
+            try (java.io.InputStream is = new java.io.FileInputStream(EXTERNAL_MODEL_DIR + "/tokenizer.json")) {
+                bytes = readAllBytes(is);
+            } catch (Exception ignored) {}
+        }
+        return bytes;
+    }
+
+    /** Waits for the tokenizer and passes its own error on, not the wrapper around it. */
+    private static boolean loaded(java.util.concurrent.FutureTask<Boolean> task) throws Throwable {
+        try {
+            return task.get();
+        } catch (java.util.concurrent.ExecutionException e) {
+            throw e.getCause();
         }
     }
 

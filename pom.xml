@@ -721,12 +721,11 @@
                 </includes>
             </resource>
             <resource>
-                <!-- Learned fusion rankers (pure-Java JSON: Monotone LightGBM trees / Monotone Logistic weights) + calibrated abstention gates.
-                     Used only under -Dai.fusion.mode=lgbm|logistic; each artifact carries the feature hash it was trained for and is refused on mismatch. -->
+                <!-- Encrypted ranking files: trees, gate and formula. Only the .enc files are included, the readable .json is never packaged. -->
                 <directory>src/main/resources</directory>
                 <filtering>false</filtering>
                 <includes>
-                    <include>Ellithium-fusion/*.json</include>
+                    <include>Ellithium-fusion/*.json.enc</include>
                 </includes>
             </resource>
             <resource>

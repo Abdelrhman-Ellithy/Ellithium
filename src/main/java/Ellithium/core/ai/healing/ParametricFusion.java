@@ -1,13 +1,13 @@
 package Ellithium.core.ai.healing;
 
 import Ellithium.core.ai.config.AIConfigLoader;
+import Ellithium.core.ai.crypto.ModelDecryptor;
 import Ellithium.core.ai.fusion.FusionDecision;
 import Ellithium.core.ai.models.ElementFingerprint;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
-import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
@@ -68,9 +68,9 @@ public final class ParametricFusion {
         if (l != null && l.version().equals(version)) return l;
         double[] w = null;
         String error = null;
-        try (InputStream in = ParametricFusion.class.getResourceAsStream("/Ellithium-fusion/fusion_parametric_" + version + ".json")) {
-            if (in == null) throw new IllegalStateException("no parametric fusion artifact for model version " + version);
-            JsonObject o = JsonParser.parseString(new String(in.readAllBytes(), StandardCharsets.UTF_8)).getAsJsonObject();
+        try {
+            byte[] json = ModelDecryptor.decryptResource("/Ellithium-fusion/fusion_parametric_" + version + ".json.enc");
+            JsonObject o = JsonParser.parseString(new String(json, StandardCharsets.UTF_8)).getAsJsonObject();
             if (!o.has("type") || !o.has("model_version") || !o.has("weights"))
                 throw new IllegalStateException("artifact is missing type / model_version / weights");
             if (!"parametric".equals(o.get("type").getAsString()) || !version.equals(o.get("model_version").getAsString()))
