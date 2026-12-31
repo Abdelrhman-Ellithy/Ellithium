@@ -42,6 +42,20 @@ public class ModelDecryptor {
         }
     }
 
+    /**
+     * Reads an encrypted classpath file and decrypts it in memory.
+     *
+     * @throws IllegalStateException if the file is missing or cannot be decrypted
+     */
+    public static byte[] decryptResource(String path) {
+        byte[] encrypted = loadResource(path);
+        if (encrypted == null) throw new IllegalStateException("missing classpath resource " + path);
+        if (!ensureNativeLoaded()) throw new IllegalStateException("native crypto library unavailable");
+        byte[] plaintext = nativeDecrypt(encrypted);
+        if (plaintext == null || plaintext.length == 0) throw new IllegalStateException("cannot decrypt " + path);
+        return plaintext;
+    }
+
     public static byte[] loadTokenizer() {
         return loadResource(TOKENIZER_RESOURCE_PATH);
     }

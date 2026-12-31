@@ -1,11 +1,11 @@
 package Ellithium.core.ai.healing;
 
 import Ellithium.core.ai.config.AIConfigLoader;
+import Ellithium.core.ai.crypto.ModelDecryptor;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
-import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 
 /**
@@ -65,9 +65,9 @@ public final class BayesGate {
         double pi0 = Double.NaN;
         int minPool = Integer.MAX_VALUE;
         String error = null;
-        try (InputStream in = BayesGate.class.getResourceAsStream("/Ellithium-fusion/gate_bayes_" + version + ".json")) {
-            if (in == null) throw new IllegalStateException("no Bayes gate artifact for model version " + version);
-            JsonObject o = JsonParser.parseString(new String(in.readAllBytes(), StandardCharsets.UTF_8)).getAsJsonObject();
+        try {
+            byte[] json = ModelDecryptor.decryptResource("/Ellithium-fusion/gate_bayes_" + version + ".json.enc");
+            JsonObject o = JsonParser.parseString(new String(json, StandardCharsets.UTF_8)).getAsJsonObject();
             if (!o.has("type") || !"bayes-gate".equals(o.get("type").getAsString())) throw new IllegalStateException("artifact is not a Bayes gate");
             if (!o.has("model_version") || !version.equals(o.get("model_version").getAsString()))
                 throw new IllegalStateException("Bayes gate artifact was fitted for another model version");

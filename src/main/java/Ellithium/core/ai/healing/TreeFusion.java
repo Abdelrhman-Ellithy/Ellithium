@@ -1,13 +1,13 @@
 package Ellithium.core.ai.healing;
 
 import Ellithium.core.ai.config.AIConfigLoader;
+import Ellithium.core.ai.crypto.ModelDecryptor;
 import Ellithium.core.ai.fusion.FusionDecision;
 import Ellithium.core.ai.models.ElementFingerprint;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
-import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
@@ -125,9 +125,9 @@ final class TreeFusion {
         double pi0 = Double.NaN, opPrior = Double.NaN;
         int minPool = Integer.MAX_VALUE;
         String error = null;
-        try (InputStream in = TreeFusion.class.getResourceAsStream("/Ellithium-fusion/tree_fusion_" + version + ".json")) {
-            if (in == null) throw new IllegalStateException("no tree fusion artifact for model version " + version);
-            JsonObject o = JsonParser.parseString(new String(in.readAllBytes(), StandardCharsets.UTF_8)).getAsJsonObject();
+        try {
+            byte[] json = ModelDecryptor.decryptResource("/Ellithium-fusion/tree_fusion_" + version + ".json.enc");
+            JsonObject o = JsonParser.parseString(new String(json, StandardCharsets.UTF_8)).getAsJsonObject();
             if (!"tree-fusion".equals(o.get("type").getAsString()) || !version.equals(o.get("model_version").getAsString()))
                 throw new IllegalStateException("artifact is not a tree fusion model for " + version);
             JsonArray names = o.getAsJsonArray("features");
@@ -145,6 +145,7 @@ final class TreeFusion {
             ranker = r; q = hq; present = hp; pi0 = p0; opPrior = op; minPool = mp;
         } catch (Exception e) {
             error = e.getClass().getSimpleName() + ": " + e.getMessage();
+            System.err.println("[fusion] tree ranking DISABLED, keeping the parametric formula: " + error);
         }
         l = new Loaded(version, ranker, q, present, pi0, opPrior, minPool, error);
         cache = l;
