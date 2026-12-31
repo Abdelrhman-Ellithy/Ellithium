@@ -46,27 +46,22 @@ public class EnsembleHealer {
 
     private static volatile boolean initialized = false;
     private static volatile boolean available   = false;
-    private static final java.util.concurrent.atomic.AtomicInteger EMBED_IN_FLIGHT =
-            new java.util.concurrent.atomic.AtomicInteger(0);
 
     private static Object ortEnvironment = null;
     private static Object tokenizer      = null;
 
-    // ORT session pool. Auto-computes from heap/CPU unless -Dellithium.ai.onnxSessionPoolSize=N is set.
-    // Each session ~34 MB native heap. Memory bound prevents OOM on constrained CI agents.
+    // One ONNX session serves all threads: ONNX Runtime allows parallel runs on it. The pool holds the same session once per
+    // sentence that may be calculated at the same time, so it limits the load. -Dellithium.ai.onnxSessionPoolSize=N changes the limit.
     //
-    // Keep -Dsurefire.threadCount <= SESSION_POOL_SIZE (default cap 8): a full-scan Tier-2 fallback
-    // does up to ai.onnx.maxCandidates sequential embed() calls, each a session-pool acquire with a
-    // bounded wait — exceeding the pool size with more parallel test threads compounds those waits
-    // across threads. Raise -Dellithium.ai.onnxSessionPoolSize to match higher parallelism.
+    // Keep -Dsurefire.threadCount <= SESSION_POOL_SIZE: a full-scan Tier-2 fallback does up to ai.onnx.maxCandidates embed()
+    // calls, each with a bounded wait for a free place, and more parallel test threads than places add those waits up.
     private static final int SESSION_POOL_SIZE = resolveSessionPoolSize();
+    private static final int MAX_PARALLEL_RUNS = 12;
+    private static volatile Object ortSession = null;
 
     private static int resolveSessionPoolSize() {
         int prop = Integer.getInteger("ellithium.ai.onnxSessionPoolSize", -1);
-        if (prop > 0) return prop;
-        long maxHeap = Runtime.getRuntime().maxMemory();
-        int memBound = (int) Math.max(1, maxHeap / (34L * 1024 * 1024));
-        return Math.min(Runtime.getRuntime().availableProcessors(), Math.min(memBound, 8));
+        return prop > 0 ? prop : Math.min(Runtime.getRuntime().availableProcessors(), MAX_PARALLEL_RUNS);
     }
     private static final java.util.concurrent.LinkedBlockingQueue<Object> SESSION_POOL =
             new java.util.concurrent.LinkedBlockingQueue<>(SESSION_POOL_SIZE);
@@ -145,67 +140,20 @@ public class EnsembleHealer {
         }
 
         try {
-            initOrtSession(modelBytes);
+            try {
+                initOrtSession(modelBytes);
+            } finally {
+                java.util.Arrays.fill(modelBytes, (byte) 0);   // the session has its own copy
+            }
             if (!loaded(tokenizerTask)) {
                 Reporter.log("[LOCAL AI MODEL] Tokenizer not found — Tier 2 unavailable", LogLevel.WARN);
                 return;
             }
             available = true;
             // Warmup inference: forces ORT JIT compilation so the first real heal
-            // doesn't pay a 2-5× latency penalty. It runs before the pool grows, so it has the cores for itself.
+            // doesn't pay a 2-5× latency penalty.
             try { embed("warmup click button input", false); } catch (Exception ignored) {}
             Reporter.log("[LOCAL AI MODEL] Tier 2 ready", LogLevel.INFO_GREEN);
-
-            // Create SESSION_POOL_SIZE-1 additional sessions on a daemon thread so the pool
-            // reaches its configured depth without blocking suite startup.
-            final int extraSessions = SESSION_POOL_SIZE - 1;
-            if (extraSessions > 0) {
-                // ONE copy of modelBytes serves every extra session (createSession only reads it); it is zeroed once the
-                // pool is built or expansion stops (was one full copy per extra session held at the same time)
-                final byte[] copy = java.util.Arrays.copyOf(modelBytes, modelBytes.length);
-                java.util.Arrays.fill(modelBytes, (byte) 0);
-                Thread.ofPlatform().daemon(true).name("ellithium-onnx-pool-expand").start(() -> {
-                  try {
-                    for (int i = 0; i < extraSessions; i++) {
-                        try {
-                            Object envRef = ortEnvironment;
-                            if (!initialized || envRef == null) {
-                                break;
-                            }
-                            Class<?> optClass2 = Class.forName("ai.onnxruntime.OrtSession$SessionOptions");
-                            Object opts2 = optClass2.getDeclaredConstructor().newInstance();
-                            capOrtThreads(optClass2, opts2);
-                            Object sess2;
-                            try {
-                                sess2 = envRef.getClass()
-                                        .getMethod("createSession", byte[].class, optClass2)
-                                        .invoke(envRef, copy, opts2);
-                            } finally {
-                                closeQuietly(opts2);   // native options handle: not needed once the session exists
-                            }
-                            // offered under the shutdown lock, and only to the environment it was made for: a session created while
-                            // shutdown() drained the pool would otherwise sit in the static pool, bound to a closed environment
-                            boolean kept;
-                            synchronized (EnsembleHealer.class) {
-                                kept = initialized && ortEnvironment == envRef && SESSION_POOL.offer(sess2);
-                            }
-                            if (!kept) {
-                                closeQuietly(sess2);
-                                break;
-                            }
-                        } catch (Throwable t) {
-                            Reporter.log("[LOCAL AI MODEL] Extra ORT session " + (i + 2) + " failed — pool running at "
-                                    + SESSION_POOL.size() + "/" + SESSION_POOL_SIZE + ": "
-                                    + t.getClass().getSimpleName(), LogLevel.WARN);
-                        }
-                    }
-                  } finally {
-                    java.util.Arrays.fill(copy, (byte) 0);
-                  }
-                });
-            } else {
-                java.util.Arrays.fill(modelBytes, (byte) 0);
-            }
 
         } catch (ClassNotFoundException e) {
             Reporter.log("[LOCAL AI MODEL] Required JARs not on classpath (onnxruntime / djl-tokenizers): "
@@ -244,20 +192,22 @@ public class EnsembleHealer {
      */
     public static synchronized void shutdown() {
         available = false;
-        // Drain in-flight embeds before closing the ORT session (max 5 s) to prevent
-        // a native crash when shutdown races a concurrent heal on another thread.
-        long deadline = System.currentTimeMillis() + 5_000;
-        while (EMBED_IN_FLIGHT.get() > 0 && System.currentTimeMillis() < deadline) {
-            try { Thread.sleep(5); } catch (InterruptedException e) { Thread.currentThread().interrupt(); break; }
+        // Collect every place first (max 5 s): then no thread uses the session any more, and closing it is safe.
+        int free = 0;
+        try {
+            long deadline = System.nanoTime() + 5_000_000_000L;
+            while (ortSession != null && free < SESSION_POOL_SIZE
+                    && SESSION_POOL.poll(deadline - System.nanoTime(), java.util.concurrent.TimeUnit.NANOSECONDS) != null) free++;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
         }
-        int stillInFlight = EMBED_IN_FLIGHT.get();
-        if (stillInFlight > 0) {
-            Reporter.log("[LOCAL AI MODEL] Closing ORT session with " + stillInFlight
-                    + " embed call(s) still in flight after the 5s drain deadline — "
-                    + "a concurrent inference may fail or crash the native runtime", LogLevel.WARN);
+        synchronized (SESSION_POOL) {
+            if (free == SESSION_POOL_SIZE) closeQuietly(ortSession);
+            else if (ortSession != null) Reporter.log("[LOCAL AI MODEL] " + (SESSION_POOL_SIZE - free) + " embed call(s) still running after 5 s, "
+                    + "so the ONNX session stays open until the process ends", LogLevel.WARN);
+            ortSession = null;
+            SESSION_POOL.clear();
         }
-        Object sess;
-        while ((sess = SESSION_POOL.poll()) != null) closeQuietly(sess);
         closeQuietly(ortEnvironment);
         ortEnvironment = null;
         tokenizer      = null;
@@ -1299,6 +1249,13 @@ public class EnsembleHealer {
         }
     }
 
+    /** Frees the place of a finished run. A place of an earlier session, which shutdown() already ended, is dropped. */
+    private static void giveBack(Object session) {
+        synchronized (SESSION_POOL) {
+            if (session == ortSession) SESSION_POOL.offer(session);
+        }
+    }
+
     private static float[] executeUnpaddedEmbed(String text, boolean isQuery, int maxAllowed) {
         if (!available || ortEnvironment == null || tokenizer == null) return null;
         Object session;
@@ -1314,12 +1271,9 @@ public class EnsembleHealer {
                     + ") — raise -Dellithium.ai.onnxSessionPoolSize to match test parallelism", LogLevel.WARN);
             return null;
         }
-        EMBED_IN_FLIGHT.incrementAndGet();
         Object env = ortEnvironment, tok = tokenizer;
-        if (env == null || tok == null) {
-            EMBED_IN_FLIGHT.decrementAndGet();
-            if (available) SESSION_POOL.offer(session);
-            else closeQuietly(session);
+        if (!available || env == null || tok == null) {   // closed while this thread was waiting for a place
+            giveBack(session);
             return null;
         }
         String input = isQuery ? BGE_QUERY_PREFIX + text : text;
@@ -1350,7 +1304,7 @@ public class EnsembleHealer {
             inputs.put("attention_mask", tMask);
             inputs.put("token_type_ids", tType);
 
-            // Each thread holds its own session from the pool — no lock needed.
+            // Parallel runs on the shared session are safe — no lock needed.
             float[] pooled;
             {
                 try {
@@ -1385,9 +1339,7 @@ public class EnsembleHealer {
             Reporter.log("[LOCAL AI MODEL] embed failed: " + ex.getMessage(), LogLevel.WARN);
             return null;
         } finally {
-            EMBED_IN_FLIGHT.decrementAndGet();
-            if (available && session != null) SESSION_POOL.offer(session);
-            else closeQuietly(session);
+            giveBack(session);
             closeQuietly(result);
             closeQuietly(tIds);
             closeQuietly(tMask);
@@ -2510,7 +2462,10 @@ public class EnsembleHealer {
         } finally {
             closeQuietly(opts);   // native options handle: not needed once the session exists
         }
-        SESSION_POOL.offer(newSession);
+        synchronized (SESSION_POOL) {
+            ortSession = newSession;
+            for (int i = 0; i < SESSION_POOL_SIZE; i++) SESSION_POOL.offer(newSession);
+        }
 
         Class<?> tensorClass = Class.forName("ai.onnxruntime.OnnxTensor");
         mCreateTensor = tensorClass.getMethod("createTensor", envClass, LongBuffer.class, long[].class);
@@ -2526,8 +2481,8 @@ public class EnsembleHealer {
      * a missing method on an older onnxruntime is ignored.
      */
     private static void capOrtThreads(Class<?> optClass, Object opts) {
-        // the sessions run in parallel (one per pooled caller): share the cores among them instead of giving every session up to 4
-        // spinning threads (8 sessions x 4 on a 14-core machine = 32 threads competing with the browser)
+        // up to SESSION_POOL_SIZE runs are active at the same time: share the cores among them instead of giving every run up to 4
+        // spinning threads that compete with the browser
         int intra = Math.max(1, Math.min(4, Runtime.getRuntime().availableProcessors() / Math.max(1, SESSION_POOL_SIZE)));
         try { optClass.getMethod("setIntraOpNumThreads", int.class).invoke(opts, intra); } catch (Throwable ignored) {}
         try { optClass.getMethod("setInterOpNumThreads", int.class).invoke(opts, 1); } catch (Throwable ignored) {}
