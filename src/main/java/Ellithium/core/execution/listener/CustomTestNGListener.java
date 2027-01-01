@@ -46,6 +46,7 @@ public class CustomTestNGListener extends TestListenerAdapter implements IAlterS
         IHookable, IMethodInterceptor {
     private long timeStartMills;
     private TestResultCollector testResultCollector;
+    private final RunReport.Summary summary;
 
     /**
      * Maps ITestResult to Recording ID
@@ -66,6 +67,11 @@ public class CustomTestNGListener extends TestListenerAdapter implements IAlterS
      * Constructor initializes the test result collector.
      */
     public CustomTestNGListener() {
+        this(RunReport.summary());
+    }
+
+    CustomTestNGListener(RunReport.Summary summary) {
+        this.summary = summary;
         this.testResultCollector = TestResultCollectorManager.getInstance().getTestResultCollector();
     }
 
@@ -156,9 +162,22 @@ public class CustomTestNGListener extends TestListenerAdapter implements IAlterS
         ThreadContext.remove("testIdentifier");
         long durationFailed = Math.max(0, result.getEndMillis() - result.getStartMillis());
         TestLifecycleEventBus.getInstance().publishTestFailed(testIdentifier, result.getName(), result.getThrowable(), durationFailed);
+        summary.failed(result);
         Ellithium.core.spi.PluginRegistry.getInstance().dispatchTestFailure(
                 testIdentifier, result.getName(), result.getThrowable(),
                 durationFailed);
+    }
+
+    /** The test may fail a part of its repetitions, and this was one of them. */
+    @Override
+    public void onTestFailedButWithinSuccessPercentage(ITestResult result) {
+        summary.passed(result);
+    }
+
+    @Override
+    public void onConfigurationFailure(ITestResult result) {
+        super.onConfigurationFailure(result);
+        summary.configurationFailed(result);
     }
 
     @Override
@@ -171,6 +190,7 @@ public class CustomTestNGListener extends TestListenerAdapter implements IAlterS
         }
         ThreadContext.put("testName", "Ellithium");
         ThreadContext.remove("testIdentifier");
+        summary.passed(result);
         long durationPassed = Math.max(0, result.getEndMillis() - result.getStartMillis());
         TestLifecycleEventBus.getInstance().publishTestPassed(getTestIdentifier(result), result.getName(), durationPassed);
         Ellithium.core.spi.PluginRegistry.getInstance().dispatchTestSuccess(
@@ -189,6 +209,7 @@ public class CustomTestNGListener extends TestListenerAdapter implements IAlterS
         }
         ThreadContext.put("testName", "Ellithium");
         ThreadContext.remove("testIdentifier");
+        summary.skipped(result);
         if (result.wasRetried()) {
             TestLifecycleEventBus.getInstance().publishTestRetried(getTestIdentifier(result), result.getName(), result.getThrowable());
         } else {
@@ -260,6 +281,7 @@ public class CustomTestNGListener extends TestListenerAdapter implements IAlterS
         }
         timeStartMills = System.currentTimeMillis();
         ConfigContext.setOnExecution(true);
+        summary.begin();
         testResultCollector.initializeTestResultCollection();
         TestLifecycleEventBus.getInstance().publishExecutionStarted("EllithiumExecution");
         Ellithium.core.spi.PluginRegistry.getInstance().dispatchSuiteStart("EllithiumExecution");
@@ -280,31 +302,28 @@ public class CustomTestNGListener extends TestListenerAdapter implements IAlterS
         Logger.info(BLUE + "------------------------------------------" + RESET);
         Logger.info(CYAN + "------- Ellithium Engine TearDown --------" + RESET);
         Logger.info(BLUE + "------------------------------------------" + RESET);
+        summary.step("videos", CustomTestNGListener::awaitVideos);
+        summary.step("healing cleanup", AISelfHealer::cleanup);
+        summary.step("healing model", EnsembleHealer::shutdown);
+        summary.step("healing report", AIHealingReporter::generateReport);
+        summary.step("allure environment", Ellithium.core.reporting.internal.AllureEnvironmentManager::writeEnvironmentMetadata);
+        summary.step("allure report", AllureHelper::allureOpen);
+        summary.step("notifications", () -> TestResultCollectorManager.getInstance().sendExecutionCompletionNotifications());
+        summary.step("plugins", () -> Ellithium.core.spi.PluginRegistry.getInstance().dispatchSuiteFinish("EllithiumExecution"));
+        summary.step("plugin shutdown", () -> Ellithium.core.spi.PluginRegistry.getInstance().shutdown());
+        summary.finish();
+    }
+
+    private static void awaitVideos() {
         int active = ScreenRecorderActions.pendingCompilations();
-        try {
-            if (active > 0) {
-                Logger.info("Awaiting background video compilation (" + active + " videos in progress)...");
-                boolean drained = ScreenRecorderActions.awaitPendingCompilations(60, java.util.concurrent.TimeUnit.SECONDS);
-                if (drained) {
-                    Logger.info("All videos compiled");
-                } else {
-                    Logger.warn("Some background video compilations did not finish before timeout");
-                }
-            } else {
-                Logger.info("All videos compiled");
+        if (active > 0) {
+            Logger.info("Awaiting background video compilation (" + active + " videos in progress)...");
+            if (!ScreenRecorderActions.awaitPendingCompilations(60, java.util.concurrent.TimeUnit.SECONDS)) {
+                Logger.warn("Some background video compilations did not finish before timeout");
+                return;
             }
-        } catch (Exception e) {
-            Logger.logException(e);
-        } finally {
-            AISelfHealer.cleanup();
-            EnsembleHealer.shutdown();
-            AIHealingReporter.generateReport();
-            Ellithium.core.reporting.internal.AllureEnvironmentManager.writeEnvironmentMetadata();
-            AllureHelper.allureOpen();
-            TestResultCollectorManager.getInstance().sendExecutionCompletionNotifications();
-            Ellithium.core.spi.PluginRegistry.getInstance().dispatchSuiteFinish("EllithiumExecution");
-            Ellithium.core.spi.PluginRegistry.getInstance().shutdown();
         }
+        Logger.info("All videos compiled");
     }
 
     /**

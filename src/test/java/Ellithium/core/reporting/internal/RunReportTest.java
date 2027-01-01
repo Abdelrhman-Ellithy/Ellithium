@@ -1,5 +1,8 @@
 package Ellithium.core.reporting.internal;
 
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import org.mockito.Mockito;
 import org.openqa.selenium.WebDriver;
 import org.testng.Assert;
@@ -7,8 +10,14 @@ import org.testng.ITestClass;
 import org.testng.ITestResult;
 import org.testng.annotations.Test;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 
 public class RunReportTest {
 
@@ -63,6 +72,92 @@ public class RunReportTest {
         Assert.assertEquals(RunReport.testIdOf("shop.LoginTest.pay_123"), RunReport.testId(result("pay", 7)));
         Assert.assertEquals(RunReport.testIdOf("unknown"), "unknown");
         Assert.assertNull(RunReport.testIdOf(null));
+    }
+
+    private static final class Run {
+        final Path file = Path.of("target", "run-report-test", UUID.randomUUID() + ".json");
+        final RunReport.Summary summary = new RunReport.Summary(file);
+
+        JsonObject read() throws IOException {
+            return JsonParser.parseString(Files.readString(file)).getAsJsonObject();
+        }
+    }
+
+    private static ITestResult retried(ITestResult result) {
+        Mockito.when(result.wasRetried()).thenReturn(true);
+        return result;
+    }
+
+    @Test
+    public void summary_saysRunningUntilTheLastStepIsDone() throws IOException {
+        Run run = new Run();
+        run.summary.begin();
+        JsonObject early = run.read();
+        Assert.assertEquals(early.get("state").getAsString(), "running");
+        Assert.assertTrue(early.get("finishedAt").isJsonNull());
+        Assert.assertEquals(early.get("runId").getAsString(), RunReport.runId());
+        run.summary.step("report", () -> { });
+        Assert.assertEquals(run.read().get("state").getAsString(), "running");
+        run.summary.finish();
+        Assert.assertEquals(run.read().get("state").getAsString(), "finished");
+    }
+
+    @Test
+    public void summary_aFailingStepDoesNotStopTheOthers() throws IOException {
+        Run run = new Run();
+        run.summary.begin();
+        List<String> done = new ArrayList<>();
+        run.summary.step("first", () -> { throw new IllegalStateException("no space left"); });
+        run.summary.step("second", () -> { throw new NoClassDefFoundError("jakarta/mail/Session"); });
+        run.summary.step("third", () -> done.add("third"));
+        run.summary.finish();
+        Assert.assertEquals(done, List.of("third"));
+        StringBuilder steps = new StringBuilder();
+        for (JsonElement step : run.read().getAsJsonArray("suiteEndSteps")) {
+            JsonObject fields = step.getAsJsonObject();
+            steps.append(fields.get("name").getAsString()).append('=').append(fields.get("ok").getAsBoolean()).append(' ');
+        }
+        Assert.assertEquals(steps.toString(), "first=false second=false third=true ");
+        Assert.assertTrue(Files.readString(run.file).contains("no space left"));
+    }
+
+    @Test
+    public void summary_countsATestOnceWithItsAttempts() throws IOException {
+        Run run = new Run();
+        run.summary.begin();
+        run.summary.skipped(retried(result("flaky", "password-1")));
+        run.summary.skipped(retried(result("flaky", "password-1")));
+        run.summary.passed(result("flaky", "password-1"));
+        ITestResult failed = result("pay");
+        Mockito.when(failed.getThrowable()).thenReturn(new AssertionError("x".repeat(2000)));
+        run.summary.failed(failed);
+        run.summary.skipped(result("dependent"));
+        run.summary.configurationFailed(result("setUp"));
+        run.summary.finish();
+
+        JsonObject out = run.read();
+        Assert.assertEquals(out.getAsJsonObject("counts").toString().replaceAll(",\"heals.*", ""),
+                "{\"tests\":3,\"passed\":1,\"failed\":1,\"skipped\":1,\"retriedAttempts\":2,\"configurationFailures\":1");
+        JsonObject flaky = out.getAsJsonArray("tests").get(0).getAsJsonObject();
+        Assert.assertEquals(flaky.get("attempts").getAsInt(), 3);
+        Assert.assertEquals(flaky.get("status").getAsString(), "passed");
+        Assert.assertEquals(flaky.get("id").getAsString(), RunReport.testId(result("flaky", "password-1")));
+        String error = out.getAsJsonArray("tests").get(1).getAsJsonObject().get("error").getAsString();
+        Assert.assertTrue(error.startsWith("java.lang.AssertionError") && error.length() < 600, error);
+        Assert.assertFalse(Files.readString(run.file).contains("password-1"));
+    }
+
+    @Test
+    public void summary_aSecondSuiteInTheSameProcessAddsItsTests() throws IOException {
+        Run run = new Run();
+        for (String test : new String[]{"one", "two"}) {
+            run.summary.begin();
+            run.summary.passed(result(test));
+            run.summary.step("report", () -> { });
+            run.summary.finish();
+        }
+        Assert.assertEquals(run.read().getAsJsonArray("tests").size(), 2);
+        Assert.assertEquals(run.read().getAsJsonArray("suiteEndSteps").size(), 1);
     }
 
     @Test

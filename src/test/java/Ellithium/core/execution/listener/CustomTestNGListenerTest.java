@@ -1,5 +1,6 @@
 package Ellithium.core.execution.listener;
 
+import Ellithium.core.reporting.internal.RunReport;
 import Ellithium.core.ai.HealingTelemetryStore;
 import Ellithium.core.execution.Analyzer.RetryAnalyzer;
 import Ellithium.core.execution.context.TestContext;
@@ -10,6 +11,7 @@ import org.testng.annotations.BeforeMethod;
 import org.testng.annotations.Test;
 import org.testng.annotations.ITestAnnotation;
 
+import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -21,7 +23,8 @@ public class CustomTestNGListenerTest {
 
     @BeforeMethod
     public void setUp() {
-        listener = new CustomTestNGListener();
+        // with a summary of its own, so that the played results do not end up in the one of this run
+        listener = new CustomTestNGListener(new RunReport.Summary(Path.of("target", "listener-test", "run-summary.json")));
     }
 
     @AfterMethod
