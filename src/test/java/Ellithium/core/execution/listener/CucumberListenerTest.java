@@ -82,6 +82,43 @@ public class CucumberListenerTest {
 
     @Test
     @SuppressWarnings("unchecked")
+    public void aFailedStepOnAPhoneLeavesItsElementTree() throws Exception {
+        EventPublisher publisher = mock(EventPublisher.class);
+        List<EventHandler<?>> handlers = new ArrayList<>();
+        doAnswer(invocation -> handlers.add(invocation.getArgument(1))).when(publisher).registerHandlerFor(any(), any());
+        listener.setEventPublisher(publisher);
+        TestCase scenario = mock(TestCase.class);
+        when(scenario.getName()).thenReturn("Is the \"cart\" open?");
+        when(scenario.getUri()).thenReturn(URI.create("classpath:features/cart.feature"));
+        when(scenario.getTestSteps()).thenReturn(Collections.emptyList());
+        PickleStepTestStep step = mock(PickleStepTestStep.class);
+        when(step.getId()).thenReturn(java.util.UUID.randomUUID());
+        io.appium.java_client.android.AndroidDriver driver = mock(io.appium.java_client.android.AndroidDriver.class);
+        when(driver.getPageSource()).thenReturn("<hierarchy><android.widget.Button text=\"Cart\"/></hierarchy>");
+        Ellithium.core.driver.DriverFactory.adoptCurrentThread(driver, new Ellithium.core.driver.DriverConfiguration(
+                Ellithium.core.driver.MobileDriverType.Android, Ellithium.core.driver.HeadlessMode.False, null, false));
+        String running = Ellithium.core.ai.HealingTelemetryStore.getCurrentTest();
+        Ellithium.core.ai.HealingTelemetryStore.clearCurrentTest(); // as in a run that Cucumber starts without TestNG
+        try {
+            ((EventHandler<TestCaseStarted>) handlers.get(0)).receive(new TestCaseStarted(Instant.now(), scenario));
+            Result failed = new Result(Status.FAILED, Duration.ofMillis(5), new AssertionError("no cart"));
+            ((EventHandler<TestStepFinished>) handlers.get(2)).receive(new TestStepFinished(Instant.now(), scenario, step, failed));
+        } finally {
+            Ellithium.core.ai.HealingTelemetryStore.setCurrentTest(running);
+            Ellithium.core.driver.DriverFactory.quitDriver();
+        }
+        java.nio.file.Path folder = java.nio.file.Path.of(Ellithium.config.management.ConfigContext.getFailedScreenShotPath());
+        try (java.util.stream.Stream<java.nio.file.Path> files = java.nio.file.Files.list(folder)) {
+            List<java.nio.file.Path> trees = files.filter(file -> file.getFileName().toString().startsWith("ANDROID-Is the _cart_ open_-")).toList();
+            Assert.assertEquals(trees.size(), 1, trees.toString());
+            String tree = java.nio.file.Files.readString(trees.getFirst());
+            java.nio.file.Files.delete(trees.getFirst());
+            Assert.assertTrue(tree.contains("\"testId\":\"Is the \\\"cart\\\" open?\""), tree);
+        }
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
     public void testRunFinishedHandler_cleansUpWithoutThrowing() {
         EventPublisher mockPublisher = mock(EventPublisher.class);
         List<io.cucumber.plugin.event.EventHandler<?>> handlers = new ArrayList<>();

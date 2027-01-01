@@ -114,6 +114,45 @@ public class CustomTestNGListenerTest {
         Assert.assertNull(org.apache.logging.log4j.ThreadContext.get("testIdentifier"));
     }
 
+    /** The result of the test stays as it is, whatever happens while the tree is read. */
+    @Test
+    public void aFailedTestOnAPhoneLeavesItsElementTree() throws Exception {
+        ITestResult result = mock(ITestResult.class);
+        IClass testClass = mock(IClass.class);
+        when(testClass.getName()).thenReturn("com.example.CartTest");
+        when(result.getTestClass()).thenReturn(testClass);
+        when(result.getName()).thenReturn("addsToCart");
+        when(result.getStatus()).thenReturn(ITestResult.FAILURE);
+        ITestNGMethod method = mock(ITestNGMethod.class);
+        when(method.getMethodName()).thenReturn("addsToCart");
+        IInvokedMethod invoked = mock(IInvokedMethod.class);
+        when(invoked.isTestMethod()).thenReturn(true);
+        when(invoked.getTestMethod()).thenReturn(method);
+        io.appium.java_client.android.AndroidDriver driver = mock(io.appium.java_client.android.AndroidDriver.class);
+        when(driver.getPageSource()).thenReturn("<hierarchy><android.widget.EditText password=\"true\" text=\"Hunter2!\"/></hierarchy>")
+                .thenThrow(new org.openqa.selenium.NoSuchSessionException("the session is gone"));
+        Ellithium.core.driver.DriverFactory.adoptCurrentThread(driver, new Ellithium.core.driver.DriverConfiguration(
+                Ellithium.core.driver.MobileDriverType.Android, Ellithium.core.driver.HeadlessMode.False, null, false));
+        Path folder = Path.of(Ellithium.config.management.ConfigContext.getFailedScreenShotPath());
+        try {
+            listener.onTestStart(result);
+            listener.afterInvocation(invoked, result);
+            listener.afterInvocation(invoked, result);
+            verify(result, never()).setStatus(anyInt());
+            verify(result, never()).setThrowable(any());
+            try (java.util.stream.Stream<Path> files = java.nio.file.Files.list(folder)) {
+                List<Path> trees = files.filter(file -> file.getFileName().toString().matches("ANDROID-addsToCart-.*[.]xml")).toList();
+                Assert.assertEquals(trees.size(), 1, trees.toString());
+                String tree = java.nio.file.Files.readString(trees.getFirst());
+                java.nio.file.Files.delete(trees.getFirst());
+                Assert.assertTrue(tree.contains("\"testId\":\"com.example.CartTest.addsToCart\""), tree);
+                Assert.assertFalse(tree.contains("Hunter2"), tree);
+            }
+        } finally {
+            Ellithium.core.driver.DriverFactory.quitDriver();
+        }
+    }
+
     /** Maven's rehearsal reports every test as passed, without running one. */
     @Test
     public void aRehearsalIsNotReported() throws Exception {

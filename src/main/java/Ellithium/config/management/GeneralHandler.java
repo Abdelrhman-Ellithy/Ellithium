@@ -6,6 +6,7 @@ import Ellithium.Utilities.generators.TestDataGenerator;
 import Ellithium.Utilities.interactions.WaitManager;
 import Ellithium.core.API.APIFilterHelper;
 import Ellithium.config.Internal.VersionChecker;
+import Ellithium.core.ai.HealingTelemetryStore;
 import Ellithium.core.ai.healing.BaselineStore;
 import Ellithium.core.ai.healing.EnsembleHealer;
 import Ellithium.core.driver.*;
@@ -16,6 +17,8 @@ import Ellithium.core.ai.healing.AISelfHealer;
 import Ellithium.core.ai.config.AIConfigLoader;
 import Ellithium.core.reporting.Reporter;
 import Ellithium.core.reporting.internal.AllureHelper;
+import Ellithium.core.reporting.internal.FailedScreen;
+import Ellithium.core.reporting.internal.RunReport;
 import com.google.common.io.Files;
 import io.qameta.allure.Allure;
 import io.qameta.allure.AttachmentOptions;
@@ -24,6 +27,7 @@ import io.qameta.allure.model.Parameter;
 import org.openqa.selenium.Capabilities;
 import org.openqa.selenium.OutputType;
 import org.openqa.selenium.TakesScreenshot;
+import org.openqa.selenium.WebDriver;
 import org.apache.logging.log4j.ThreadContext;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
@@ -40,16 +44,16 @@ public class GeneralHandler {
      */
     public static File testFailed( String browserName, String testName)  {
         try {
-            TakesScreenshot camera = DriverFactory.getCurrentDriver();
-            if (camera == null) return null;
-            File screenshot = camera.getScreenshotAs(OutputType.FILE);
+            WebDriver driver = DriverFactory.getCurrentDriver();
+            if (driver == null) return null;
             String name = (browserName != null ? browserName.toUpperCase() : "UNKNOWN") + "-" + (testName != null ? testName : "test") + "-" + TestDataGenerator.getTimeStamp();
-            File screenShotFile = new File(ConfigContext.getFailedScreenShotPath() + File.separator + name + ".png");
-            if (screenShotFile.getParentFile() != null && !screenShotFile.getParentFile().exists()) {
-                screenShotFile.getParentFile().mkdirs();
-            }
-            Files.move(screenshot, screenShotFile);
-            
+            File screenShotFile = new File(ConfigContext.getFailedScreenShotPath() + File.separator + fileName(name) + ".png");
+            boolean taken = takeScreenshot(driver, screenShotFile);
+            // At once, so that both show the same moment. Also without a picture, because some apps forbid one.
+            String testId = RunReport.testIdOf(HealingTelemetryStore.attributedTest());
+            FailedScreen.keep(driver, DriverFactory.getCurrentDriverConfiguration(), screenShotFile, testId != null ? testId : testName);
+            if (!taken) return null;
+
             // Trigger AI Vision RCA
             AIVisionRCA.analyze(screenShotFile, "Test Failed: " + testName, AISelfHealer.getEffectiveProvider());
 
@@ -61,6 +65,25 @@ public class GeneralHandler {
             Logger.logException(t);
             return null;
         }
+    }
+
+    private static boolean takeScreenshot(WebDriver driver, File target) {
+        try {
+            File screenshot = ((TakesScreenshot) driver).getScreenshotAs(OutputType.FILE);
+            if (target.getParentFile() != null && !target.getParentFile().exists()) {
+                target.getParentFile().mkdirs();
+            }
+            Files.move(screenshot, target);
+            return true;
+        } catch (Throwable t) {
+            Logger.logException(t);
+            return false;
+        }
+    }
+
+    /** A scenario can be called {@code Is "Save" shown?}, and no file on Windows can. */
+    static String fileName(String name) {
+        return name.replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]", "_");
     }
 
     /**
