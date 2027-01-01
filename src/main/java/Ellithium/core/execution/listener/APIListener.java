@@ -42,6 +42,12 @@ public class APIListener implements Filter {
                 || Ellithium.core.ai.security.PIIBoundary.isSensitiveFieldName(n);
     }
 
+    /** The list holds exact names. {@code accessToken} and {@code newPassword} are found by their words. */
+    private static boolean isSecretField(String name) {
+        return SENSITIVE_FIELDS.contains(name.toLowerCase(java.util.Locale.ROOT))   // tr-TR: "TOKEN" must still match
+                || Ellithium.core.reporting.internal.SecretMask.isSecretName(name);
+    }
+
     public static Set<String> getSensitiveFields() {
         return java.util.Collections.unmodifiableSet(SENSITIVE_FIELDS);
     }
@@ -108,7 +114,7 @@ public class APIListener implements Filter {
             }
             String key = param.substring(0, eq);
             String value = param.substring(eq + 1);
-            boolean sensitive = SENSITIVE_FIELDS.contains(key.toLowerCase(java.util.Locale.ROOT));   // tr-TR: "TOKEN" must still match
+            boolean sensitive = isSecretField(key);
             masked.append(key).append('=').append(sensitive ? "********" : obfuscateData(value));
         }
         return obfuscateData(base) + "?" + masked;
@@ -118,7 +124,7 @@ public class APIListener implements Filter {
         JsonObject result = new JsonObject();
         for (String key : json.keySet()) {
             JsonElement value = json.get(key);
-            if (SENSITIVE_FIELDS.contains(key.toLowerCase(java.util.Locale.ROOT))) {
+            if (isSecretField(key)) {
                 result.addProperty(key, "********");
             } else if (value != null && value.isJsonObject()) {
                 result.add(key, obfuscateJson(value.getAsJsonObject()));
