@@ -10,6 +10,7 @@ import Ellithium.config.Internal.OperatingSystem;
 import java.net.InetAddress;
 import java.io.File;
 import java.io.IOException;
+import java.lang.management.ManagementFactory;
 import java.nio.file.*;
 import java.nio.file.attribute.PosixFilePermission;
 import java.text.SimpleDateFormat;
@@ -243,6 +244,40 @@ public class AllureHelper {
             } catch (IOException e) {
                 Logger.logException(e);
             }
+        }
+    }
+
+    /**
+     * Deletes what Allure wrote in this Java process until now. Maven lets TestNG go through the tests before the real run,
+     * and Allure takes every one of them for passed. Files of other processes and earlier runs stay.
+     */
+    public static void deleteRehearsalResults() {
+        File[] files = AllureEnvironmentManager.resolveAllureResultsDirectory().listFiles();
+        if (files == null) return;
+        long start = ManagementFactory.getRuntimeMXBean().getStartTime();
+        String ofThisProcess = "\"" + ManagementFactory.getRuntimeMXBean().getName() + "."; // in the label "thread"
+        Set<String> deleted = new HashSet<>();
+        for (File file : files) {
+            if (file.getName().endsWith("-result.json") && file.lastModified() >= start - 1000
+                    && read(file).contains(ofThisProcess) && file.delete()) {
+                deleted.add(file.getName().substring(0, file.getName().length() - "-result.json".length()));
+            }
+        }
+        for (File file : files) { // a container names the tests in it
+            if (file.getName().endsWith("-container.json") && file.lastModified() >= start - 1000 && !deleted.isEmpty()) {
+                String text = read(file);
+                if (deleted.stream().anyMatch(text::contains) && !file.delete()) {
+                    Logger.warn("Could not delete the Allure file " + file.getName());
+                }
+            }
+        }
+    }
+
+    private static String read(File file) {
+        try {
+            return Files.readString(file.toPath());
+        } catch (IOException e) {
+            return "";
         }
     }
 
