@@ -29,7 +29,7 @@ import java.util.stream.Collectors;
 public class HealingTelemetryStore {
 
     private static final String OUTPUT_FILE =
-            "Test-Output" + File.separator + "healing-telemetry.json";
+            Ellithium.config.management.ConfigContext.getOutputFolder() + File.separator + "healing-telemetry.json";
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 
     // a deque so the effect check can walk newest-first without copying the whole history
@@ -253,7 +253,7 @@ public class HealingTelemetryStore {
     }
 
     /**
-     * Writes all records to {@code Test-Output/healing-telemetry.json}.
+     * Writes all records to {@code healing-telemetry.json} in the output folder.
      * Called by {@link AIHealingReporter#generateReport()} at suite end.
      * Non-fatal: logs a warning on write failure.
      */

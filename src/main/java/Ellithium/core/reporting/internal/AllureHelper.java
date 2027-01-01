@@ -35,7 +35,7 @@ public class AllureHelper {
         }
         String reportPath = System.getProperty("allure.report.directory");
         if (reportPath == null || reportPath.isBlank()) {
-            reportPath = getDataFromProperties(allurePropertiesFilePath, "allure.report.directory");
+            reportPath = ConfigContext.inOutputFolder(getDataFromProperties(allurePropertiesFilePath, "allure.report.directory"));
         }
         String lastReportPath = "LastReport";
         if (generateReportFlag != null && generateReportFlag.equalsIgnoreCase("true")) {
@@ -220,6 +220,10 @@ public class AllureHelper {
     }
 
     public static void deleteAllureResultsDir() {
+        String folderOfThisRun = System.getProperty("allure.results.directory");
+        if (folderOfThisRun != null && !folderOfThisRun.isBlank()) {
+            return; // this run writes elsewhere, so the results in the usual folder belong to another run
+        }
         String allurePropertiesFilePath = ConfigContext.getAllureFilePath();
         String resultsPath = getDataFromProperties(allurePropertiesFilePath, "allure.results.directory");
         if (resultsPath == null) return;
@@ -268,11 +272,7 @@ public class AllureHelper {
     }
 
     public static void addEnvironmentDetailsToReport() {
-        String allurePropertiesFilePath = ConfigContext.getAllureFilePath();
-        String resultsPath = getDataFromProperties(allurePropertiesFilePath, "allure.results.directory");
-        if (resultsPath == null)
-            return;
-        resultsPath = resultsPath.concat(File.separator).concat("environment.properties");
+        String resultsPath = new File(AllureEnvironmentManager.resolveAllureResultsDirectory(), "environment.properties").getPath();
         PropertyHelper.setDataToProperties(resultsPath, "OS", System.getProperty("os.name"));
         PropertyHelper.setDataToProperties(resultsPath, "OS Version", System.getProperty("os.version"));
         PropertyHelper.setDataToProperties(resultsPath, "Architecture", System.getProperty("os.arch"));

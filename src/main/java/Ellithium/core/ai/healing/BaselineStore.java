@@ -65,7 +65,8 @@ public class BaselineStore {
         return Boolean.getBoolean(DISABLE_DISK_PROPERTY);
     }
 
-    private static final String BASELINE_FILE = "Test-Output" + File.separator + "healing-baselines.json";
+    private static final String BASELINE_FILE = Ellithium.config.management.ConfigContext.DEFAULT_OUTPUT_FOLDER
+            + File.separator + "healing-baselines.json";
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static final Object LOCK = new Object();
     static final int MAX_HISTORY = 3;
