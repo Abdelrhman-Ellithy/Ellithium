@@ -6,6 +6,7 @@ import Ellithium.core.ai.healing.BaselineStore;
 import Ellithium.core.ai.models.HealingResult;
 import Ellithium.core.logging.LogLevel;
 import Ellithium.core.reporting.Reporter;
+import Ellithium.core.reporting.internal.RunReport;
 
 import Ellithium.Utilities.ai.HealingStrategy;
 import Ellithium.core.ai.config.AIConfigLoader;
@@ -52,6 +53,8 @@ public class AIHealingReporter {
         HealedLocatorEntry entry = new HealedLocatorEntry(filePath, brokenLocator, result,
                 pageClassName, methodName, actionType, lineNumber);
         entry.step = BddStepContext.redacted(BddStepContext.current());
+        entry.healId = RunReport.nextHealId();
+        entry.testId = RunReport.testIdOf(HealingTelemetryStore.attributedTest());
         queuedChanges.add(entry);
     }
 
@@ -105,6 +108,8 @@ public class AIHealingReporter {
 
     /** One heal as it appears in the report. Field names are the JSON keys. */
     static final class HealReportRow {
+        String healId;
+        String testId;               // the test that used the heal, else null
         final String page;
         final String file;
         final String method;
@@ -147,6 +152,8 @@ public class AIHealingReporter {
             HealReportRow r = row(e.filePath, e.brokenLocator, e.result, e.pageClassName, e.methodName, e.actionType,
                     e.lineNumber, telemetry);
             r.step = e.step;
+            r.healId = e.healId;
+            r.testId = e.testId;
             rows.add(r);
         }
         return rows;
@@ -223,7 +230,8 @@ public class AIHealingReporter {
     static String renderMarkdown(List<HealReportRow> rows) {
         StringBuilder w = new StringBuilder();
         w.append("\n---\n\n## Run: ")
-                .append(LocalDateTime.now().format(DateTimeFormatter.ISO_LOCAL_DATE_TIME)).append("\n\n");
+                .append(LocalDateTime.now().format(DateTimeFormatter.ISO_LOCAL_DATE_TIME))
+                .append(" (").append(RunReport.runId()).append(")\n\n");
         w.append("The following locators failed during execution and were healed by the AI Engine.\n\n");
         w.append("| # | Page | File | Method | Action | Broken Locator | Healed Locator | Tier | Confidence | Source | Effect |\n");
         w.append("|---|------|------|--------|--------|----------------|----------------|------|------------|--------|--------|\n");
@@ -265,6 +273,8 @@ public class AIHealingReporter {
 
     static void writeJson(File reportFile, List<HealReportRow> rows) {
         Map<String, Object> out = new LinkedHashMap<>();
+        out.put("schemaVersion", RunReport.SCHEMA_VERSION);
+        out.put("runId", RunReport.runId());
         out.put("generatedAt", Instant.now().toString());
         out.put("heals", rows.size());
         out.put("suspiciousHeals", rows.stream().filter(r -> "mismatch".equals(r.effectCheck)).count());
@@ -302,6 +312,8 @@ public class AIHealingReporter {
         final String actionType;
         final int lineNumber;
         String step;
+        String healId;
+        String testId;
 
         HealedLocatorEntry(String filePath, String brokenLocator, HealingResult result,
                           String pageClassName, String methodName, String actionType, int lineNumber) {

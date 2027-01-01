@@ -14,6 +14,7 @@ import Ellithium.core.logging.LogLevel;
 import Ellithium.core.recording.internal.VideoRecordingManager;
 import Ellithium.core.reporting.Reporter;
 import Ellithium.core.reporting.internal.AllureHelper;
+import Ellithium.core.reporting.internal.RunReport;
 import Ellithium.core.ai.reporting.AIHealingReporter;
 import Ellithium.core.ai.HealingTelemetryStore;
 import Ellithium.core.execution.context.TestContext;
@@ -103,6 +104,7 @@ public class CustomTestNGListener extends TestListenerAdapter implements IAlterS
         String testIdentifier = getTestIdentifier(result);
         String testName = result.getName();
         HealingTelemetryStore.setCurrentTest(testIdentifier);
+        RunReport.testStarted(result, testIdentifier);
         ThreadContext.put("testIdentifier", testIdentifier);
         ThreadContext.put("testName", testName);
         if (!testResultCollector.isCucumberTest(result)) {

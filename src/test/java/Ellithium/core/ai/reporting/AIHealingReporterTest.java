@@ -1,6 +1,7 @@
 package Ellithium.core.ai.reporting;
 
 import Ellithium.core.ai.models.HealingResult;
+import Ellithium.core.reporting.internal.RunReport;
 import org.testng.Assert;
 import org.testng.annotations.Test;
 
@@ -118,6 +119,35 @@ public class AIHealingReporterTest {
         AIHealingReporter.generateReport();
         Assert.assertEquals(occurrences(Files.readString(md), broken), inMarkdown, "a second report must not append the same heal again");
         Assert.assertEquals(occurrences(Files.readString(json), broken), inJson, "the JSON still lists the whole run, each heal once");
+    }
+
+    @Test
+    public void twoTestsThatShareALocatorHaveTheirOwnHeals() throws IOException {
+        String broken = "By.id: shared-" + System.nanoTime();
+        String before = Ellithium.core.ai.HealingTelemetryStore.getCurrentTest();
+        try {
+            for (String test : new String[]{"shop.LoginTest.login", "shop.CartTest.pay"}) {
+                Ellithium.core.ai.HealingTelemetryStore.setCurrentTest(test);
+                AIHealingReporter.queueChange("unknown", broken, new HealingResult("By.id(\"new\")", 0.9, "[TIER 1]"),
+                        "SharedPage", "open", "clickOnElement", 7);
+            }
+            AIHealingReporter.generateReport();
+        } finally {
+            Ellithium.core.ai.HealingTelemetryStore.setCurrentTest(before);
+        }
+        com.google.gson.JsonObject report = com.google.gson.JsonParser.parseString(
+                Files.readString(Path.of("Test-Output", "Reports", "healing-report.json"))).getAsJsonObject();
+        Assert.assertEquals(report.get("schemaVersion").getAsInt(), 1);
+        Assert.assertEquals(report.get("runId").getAsString(), RunReport.runId());
+        java.util.Map<String, String> heals = new java.util.TreeMap<>();
+        for (com.google.gson.JsonElement heal : report.getAsJsonArray("records")) {
+            com.google.gson.JsonObject fields = heal.getAsJsonObject();
+            if (fields.get("brokenLocator").getAsString().equals(broken)) {
+                heals.put(fields.get("testId").getAsString(), fields.get("healId").getAsString());
+            }
+        }
+        Assert.assertEquals(heals.keySet().toString(), "[shop.CartTest.pay, shop.LoginTest.login]");
+        Assert.assertEquals(new java.util.HashSet<>(heals.values()).size(), 2, heals.toString());
     }
 
     private static int occurrences(String text, String needle) {

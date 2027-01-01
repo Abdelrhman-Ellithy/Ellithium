@@ -81,7 +81,8 @@ public final class AllureEnvironmentManager {
         File envFile = new File(resultsDir, "environment.properties");
 
         Properties props = new Properties();
-        props.setProperty("Framework", "Ellithium 3.4.0");
+        props.setProperty("Framework", "Ellithium " + ConfigContext.getEllithiumVersion());
+        props.setProperty("Run.Id", RunReport.runId());
         props.setProperty("Java.Version",
                 System.getProperty("java.version") + " (" + System.getProperty("java.vendor") + ")");
         props.setProperty("Operating.System",
