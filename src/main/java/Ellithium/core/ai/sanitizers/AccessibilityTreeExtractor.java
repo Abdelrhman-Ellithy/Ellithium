@@ -212,12 +212,22 @@ public class AccessibilityTreeExtractor {
             f.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
             f.setXIncludeAware(false);
             f.setExpandEntityReferences(false);
+            allowDeepScreens(f);
             org.w3c.dom.Document doc = f.newDocumentBuilder().parse(new org.xml.sax.InputSource(new java.io.StringReader(xml)));
             StringBuilder out = new StringBuilder();
             walkNative(doc.getDocumentElement(), 0, out, Math.max(512, maxOutputLength));
             return out.toString();
         } catch (Exception e) {
             return "";
+        }
+    }
+
+    /** Java stops at 100 levels, and then nothing of the screen would be left. Nested layouts and lists can be deeper. */
+    private static void allowDeepScreens(javax.xml.parsers.DocumentBuilderFactory f) {
+        try {
+            f.setAttribute("jdk.xml.maxElementDepth", "1000");
+        } catch (IllegalArgumentException e) {
+            // Another parser on the class path has no such limit.
         }
     }
 

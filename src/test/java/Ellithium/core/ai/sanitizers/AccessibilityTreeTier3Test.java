@@ -101,4 +101,15 @@ public class AccessibilityTreeTier3Test {
                 "DTDs / external entities are refused");
         Assert.assertTrue(AccessibilityTreeExtractor.nativeTree(android, 512).length() <= 512);
     }
+
+    /** Java refuses XML with more than 100 levels by default. */
+    @Test
+    public void aDeepNativeScreenKeepsItsElements() {
+        for (int levels : new int[]{99, 100, 101, 400, 998}) {
+            String box = "<node class=\"android.view.ViewGroup\">";
+            String button = "<node class=\"android.widget.Button\" text=\"Pay now\" clickable=\"true\"/>";
+            String screen = "<hierarchy>" + box.repeat(levels - 2) + button + "</node>".repeat(levels - 2) + "</hierarchy>";
+            Assert.assertEquals(AccessibilityTreeExtractor.nativeTree(screen, 8000).trim(), "Button \"Pay now\" clickable", levels + " levels");
+        }
+    }
 }
