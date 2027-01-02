@@ -26,7 +26,8 @@ import java.util.concurrent.CopyOnWriteArrayList;
  */
 public final class HardNegativeStore {
 
-    public static final String OUTPUT_FILE = "Test-Output" + File.separator + "hard-negatives.json";
+    public static final String OUTPUT_FILE = Ellithium.config.management.ConfigContext.DEFAULT_OUTPUT_FOLDER
+            + File.separator + "hard-negatives.json";
     public static final String DISABLE_DISK_PROPERTY = "ellithium.ai.disableHardNegativeDisk";
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 

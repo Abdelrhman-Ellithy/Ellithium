@@ -111,6 +111,36 @@ public class CustomTestNGListenerTest {
         Assert.assertNull(org.apache.logging.log4j.ThreadContext.get("testIdentifier"));
     }
 
+    /** Maven's rehearsal reports every test as passed, without running one. */
+    @Test
+    public void aRehearsalIsNotReported() throws Exception {
+        java.nio.file.Path results = java.nio.file.Files.createTempDirectory("allure-results");
+        String before = System.getProperty("allure.results.directory");
+        boolean onExecution = Ellithium.config.management.ConfigContext.isOnExecution();
+        ITestResult result = mock(ITestResult.class);
+        when(result.getName()).thenReturn("rehearsed");
+        org.apache.logging.log4j.ThreadContext.remove("testIdentifier");
+        System.setProperty("allure.results.directory", results.toString());
+        System.setProperty("testng.mode.dryrun", "true");
+        try {
+            Ellithium.config.management.ConfigContext.setOnExecution(false);
+            listener.onExecutionStart();
+            Assert.assertFalse(Ellithium.config.management.ConfigContext.isOnExecution());
+            listener.onTestStart(result);
+            Assert.assertNull(org.apache.logging.log4j.ThreadContext.get("testIdentifier"));
+            listener.onTestSuccess(result);
+            listener.onExecutionFinish();
+            try (java.util.stream.Stream<java.nio.file.Path> files = java.nio.file.Files.list(results)) {
+                Assert.assertEquals(files.count(), 0, "no environment files either");
+            }
+        } finally {
+            System.clearProperty("testng.mode.dryrun");
+            if (before == null) System.clearProperty("allure.results.directory");
+            else System.setProperty("allure.results.directory", before);
+            Ellithium.config.management.ConfigContext.setOnExecution(onExecution);
+        }
+    }
+
     @Test
     public void testMethodInterceptor() {
         IMethodInstance m1 = mock(IMethodInstance.class);

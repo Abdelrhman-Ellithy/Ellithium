@@ -29,7 +29,7 @@ import java.util.stream.Collectors;
 public class HealingTelemetryStore {
 
     private static final String OUTPUT_FILE =
-            "Test-Output" + File.separator + "healing-telemetry.json";
+            Ellithium.config.management.ConfigContext.getOutputFolder() + File.separator + "healing-telemetry.json";
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 
     // a deque so the effect check can walk newest-first without copying the whole history
@@ -102,6 +102,15 @@ public class HealingTelemetryStore {
         return (test == null || test.equals(CLEARED)) ? null : test;
     }
 
+    /** The test that a heal on this thread belongs to: the one that was set, else the one of the running test, or null. */
+    public static String attributedTest() {
+        String manual = CURRENT_TEST.get();
+        if (manual == null) {
+            return Ellithium.core.execution.context.TestContext.testId();
+        }
+        return manual.isEmpty() ? null : manual;
+    }
+
     /**
      * Records a single heal attempt (legacy 5-arg form — no query/category context).
      *
@@ -137,15 +146,7 @@ public class HealingTelemetryStore {
                                String path) {
         RECORDED_THIS_ATTEMPT.set(true);
         int max = Ellithium.core.ai.config.AIConfigLoader.getTelemetryMaxRecords();
-        String manual = CURRENT_TEST.get();
-        String testId;
-        if (manual == null) {
-            testId = Ellithium.core.execution.context.TestContext.testId();
-        } else if (manual.isEmpty()) {
-            testId = null;
-        } else {
-            testId = manual;
-        }
+        String testId = attributedTest();
         TelemetryRecord rec = new TelemetryRecord(tier, brokenLocator, healedLocator, score, success,
                 query, category, testId, path);
         records.add(rec);
@@ -253,7 +254,7 @@ public class HealingTelemetryStore {
     }
 
     /**
-     * Writes all records to {@code Test-Output/healing-telemetry.json}.
+     * Writes all records to {@code healing-telemetry.json} in the output folder.
      * Called by {@link AIHealingReporter#generateReport()} at suite end.
      * Non-fatal: logs a warning on write failure.
      */
@@ -408,6 +409,8 @@ public class HealingTelemetryStore {
 
     @SuppressWarnings("unused")
     private static class TelemetryOutput {
+        final int schemaVersion = Ellithium.core.reporting.internal.RunReport.SCHEMA_VERSION;
+        final String runId = Ellithium.core.reporting.internal.RunReport.runId();
         final String generatedAt = Instant.now().toString();
         final int totalRecords;
         final long successCount;

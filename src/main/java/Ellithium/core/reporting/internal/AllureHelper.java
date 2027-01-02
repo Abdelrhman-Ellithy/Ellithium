@@ -10,6 +10,7 @@ import Ellithium.config.Internal.OperatingSystem;
 import java.net.InetAddress;
 import java.io.File;
 import java.io.IOException;
+import java.lang.management.ManagementFactory;
 import java.nio.file.*;
 import java.nio.file.attribute.PosixFilePermission;
 import java.text.SimpleDateFormat;
@@ -35,7 +36,7 @@ public class AllureHelper {
         }
         String reportPath = System.getProperty("allure.report.directory");
         if (reportPath == null || reportPath.isBlank()) {
-            reportPath = getDataFromProperties(allurePropertiesFilePath, "allure.report.directory");
+            reportPath = ConfigContext.inOutputFolder(getDataFromProperties(allurePropertiesFilePath, "allure.report.directory"));
         }
         String lastReportPath = "LastReport";
         if (generateReportFlag != null && generateReportFlag.equalsIgnoreCase("true")) {
@@ -220,6 +221,10 @@ public class AllureHelper {
     }
 
     public static void deleteAllureResultsDir() {
+        String folderOfThisRun = System.getProperty("allure.results.directory");
+        if (folderOfThisRun != null && !folderOfThisRun.isBlank()) {
+            return; // this run writes elsewhere, so the results in the usual folder belong to another run
+        }
         String allurePropertiesFilePath = ConfigContext.getAllureFilePath();
         String resultsPath = getDataFromProperties(allurePropertiesFilePath, "allure.results.directory");
         if (resultsPath == null) return;
@@ -239,6 +244,40 @@ public class AllureHelper {
             } catch (IOException e) {
                 Logger.logException(e);
             }
+        }
+    }
+
+    /**
+     * Deletes what Allure wrote in this Java process until now. Maven lets TestNG go through the tests before the real run,
+     * and Allure takes every one of them for passed. Files of other processes and earlier runs stay.
+     */
+    public static void deleteRehearsalResults() {
+        File[] files = AllureEnvironmentManager.resolveAllureResultsDirectory().listFiles();
+        if (files == null) return;
+        long start = ManagementFactory.getRuntimeMXBean().getStartTime();
+        String ofThisProcess = "\"" + ManagementFactory.getRuntimeMXBean().getName() + "."; // in the label "thread"
+        Set<String> deleted = new HashSet<>();
+        for (File file : files) {
+            if (file.getName().endsWith("-result.json") && file.lastModified() >= start - 1000
+                    && read(file).contains(ofThisProcess) && file.delete()) {
+                deleted.add(file.getName().substring(0, file.getName().length() - "-result.json".length()));
+            }
+        }
+        for (File file : files) { // a container names the tests in it
+            if (file.getName().endsWith("-container.json") && file.lastModified() >= start - 1000 && !deleted.isEmpty()) {
+                String text = read(file);
+                if (deleted.stream().anyMatch(text::contains) && !file.delete()) {
+                    Logger.warn("Could not delete the Allure file " + file.getName());
+                }
+            }
+        }
+    }
+
+    private static String read(File file) {
+        try {
+            return Files.readString(file.toPath());
+        } catch (IOException e) {
+            return "";
         }
     }
 
@@ -268,11 +307,7 @@ public class AllureHelper {
     }
 
     public static void addEnvironmentDetailsToReport() {
-        String allurePropertiesFilePath = ConfigContext.getAllureFilePath();
-        String resultsPath = getDataFromProperties(allurePropertiesFilePath, "allure.results.directory");
-        if (resultsPath == null)
-            return;
-        resultsPath = resultsPath.concat(File.separator).concat("environment.properties");
+        String resultsPath = new File(AllureEnvironmentManager.resolveAllureResultsDirectory(), "environment.properties").getPath();
         PropertyHelper.setDataToProperties(resultsPath, "OS", System.getProperty("os.name"));
         PropertyHelper.setDataToProperties(resultsPath, "OS Version", System.getProperty("os.version"));
         PropertyHelper.setDataToProperties(resultsPath, "Architecture", System.getProperty("os.arch"));

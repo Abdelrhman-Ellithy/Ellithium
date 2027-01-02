@@ -67,7 +67,7 @@ public class JavaSourceModifier {
             java.nio.file.Path lockFile;
             try {
                 String key = Paths.get(filePath).toAbsolutePath().normalize().toString();
-                lockFile = Paths.get("Test-Output", "source-patch-locks",
+                lockFile = Paths.get(Ellithium.config.management.ConfigContext.DEFAULT_OUTPUT_FOLDER, "source-patch-locks",
                         Integer.toHexString(key.hashCode()) + "-" + Integer.toHexString(key.length()) + ".lock");
             } catch (Exception e) {
                 return patch.getAsBoolean();

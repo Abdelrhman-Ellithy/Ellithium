@@ -14,6 +14,7 @@ import Ellithium.core.logging.LogLevel;
 import Ellithium.core.recording.internal.VideoRecordingManager;
 import Ellithium.core.reporting.Reporter;
 import Ellithium.core.reporting.internal.AllureHelper;
+import Ellithium.core.reporting.internal.RunReport;
 import Ellithium.core.ai.reporting.AIHealingReporter;
 import Ellithium.core.ai.HealingTelemetryStore;
 import Ellithium.core.execution.context.TestContext;
@@ -68,6 +69,16 @@ public class CustomTestNGListener extends TestListenerAdapter implements IAlterS
         this.testResultCollector = TestResultCollectorManager.getInstance().getTestResultCollector();
     }
 
+    private static final java.util.concurrent.atomic.AtomicBoolean STARTED = new java.util.concurrent.atomic.AtomicBoolean();
+
+    /**
+     * Maven lets TestNG go through all tests before the real run, to find out which ones there are. No test method runs
+     * then, but every listener hears that all tests passed.
+     */
+    private static boolean isRehearsal() {
+        return org.testng.internal.RuntimeBehavior.isDryRun();
+    }
+
     @Override
     public void run(IHookCallBack callBack, ITestResult testResult) {
         Reporter.flushPendingStep();
@@ -95,6 +106,7 @@ public class CustomTestNGListener extends TestListenerAdapter implements IAlterS
 
     @Override
     public void onTestStart(ITestResult result) {
+        if (isRehearsal()) return;
         Reporter.flushPendingStep();
         // Attribute every heal on this thread to this test, so the false-heal detector
         // (R9) can flag a
@@ -103,6 +115,7 @@ public class CustomTestNGListener extends TestListenerAdapter implements IAlterS
         String testIdentifier = getTestIdentifier(result);
         String testName = result.getName();
         HealingTelemetryStore.setCurrentTest(testIdentifier);
+        RunReport.testStarted(result, testIdentifier);
         ThreadContext.put("testIdentifier", testIdentifier);
         ThreadContext.put("testName", testName);
         if (!testResultCollector.isCucumberTest(result)) {
@@ -118,6 +131,7 @@ public class CustomTestNGListener extends TestListenerAdapter implements IAlterS
 
     @Override
     public void onTestFailure(ITestResult result) {
+        if (isRehearsal()) return;
         Reporter.flushPendingStep();
         // False-heal detector (R9): flag any heal USED in this now-failed test as a
         // wrong-heal suspect.
@@ -149,6 +163,7 @@ public class CustomTestNGListener extends TestListenerAdapter implements IAlterS
 
     @Override
     public void onTestSuccess(ITestResult result) {
+        if (isRehearsal()) return;
         Reporter.flushPendingStep();
         HealingTelemetryStore.clearCurrentTest();
         if (!testResultCollector.isCucumberTest(result)) {
@@ -165,20 +180,27 @@ public class CustomTestNGListener extends TestListenerAdapter implements IAlterS
 
     @Override
     public void onTestSkipped(ITestResult result) {
+        if (isRehearsal()) return;
         Reporter.flushPendingStep();
         HealingTelemetryStore.clearCurrentTest();
         if (!testResultCollector.isCucumberTest(result)) {
-            Logger.info(YELLOW + "[SKIPPED] TESTCASE " + result.getName() + " [SKIPPED]" + RESET);
+            String word = result.wasRetried() ? "[RETRIED]" : "[SKIPPED]";
+            Logger.info(YELLOW + word + " TESTCASE " + result.getName() + " " + word + RESET);
         }
         ThreadContext.put("testName", "Ellithium");
         ThreadContext.remove("testIdentifier");
-        TestLifecycleEventBus.getInstance().publishTestSkipped(getTestIdentifier(result), result.getName(), result.getThrowable());
+        if (result.wasRetried()) {
+            TestLifecycleEventBus.getInstance().publishTestRetried(getTestIdentifier(result), result.getName(), result.getThrowable());
+        } else {
+            TestLifecycleEventBus.getInstance().publishTestSkipped(getTestIdentifier(result), result.getName(), result.getThrowable());
+        }
         Ellithium.core.spi.PluginRegistry.getInstance().dispatchTestSkipped(
                 getTestIdentifier(result), result.getName(), result.getThrowable());
     }
 
     @Override
     public void onStart(ITestContext context) {
+        if (isRehearsal()) return;
         Logger.info(
                 PURPLE + "[ALL TESTS STARTED]: " + context.getName().toUpperCase() + " [ALL TESTS STARTED]" + RESET);
         if (context.getAllTestMethods() != null && context.getAllTestMethods().length > 0) {
@@ -188,6 +210,7 @@ public class CustomTestNGListener extends TestListenerAdapter implements IAlterS
 
     @Override
     public void onFinish(ITestContext context) {
+        if (isRehearsal()) return;
         Logger.info(PURPLE + "[ALL TESTS COMPLETED]: " + context.getName().toUpperCase() + " [ALL TESTS COMPLETED]"
                 + RESET);
         try {
@@ -200,6 +223,7 @@ public class CustomTestNGListener extends TestListenerAdapter implements IAlterS
 
     @Override
     public void onStart(ISuite suite) {
+        if (isRehearsal()) return;
         String existing = System.getProperty("ellithium.suite.name");
         if (existing == null || existing.isBlank() || "UnknownSuite".equalsIgnoreCase(existing)) {
             System.setProperty("ellithium.suite.name", suite.getName());
@@ -211,6 +235,7 @@ public class CustomTestNGListener extends TestListenerAdapter implements IAlterS
 
     @Override
     public void onFinish(ISuite suite) {
+        if (isRehearsal()) return;
         Logger.info(PINK + "[SUITE FINISHED]: " + suite.getName().toUpperCase() + " [SUITE FINISHED]" + RESET);
         TestLifecycleEventBus.getInstance().publishSuiteFinished(suite.getName());
         VideoRecordingManager.forceCleanupAll();
@@ -218,6 +243,10 @@ public class CustomTestNGListener extends TestListenerAdapter implements IAlterS
 
     @Override
     public void onExecutionStart() {
+        if (isRehearsal()) return;
+        if (STARTED.compareAndSet(false, true)) {
+            AllureHelper.deleteRehearsalResults(); // before the first real test, so everything from this process is one
+        }
         GeneralHandler.StartRoutine();
         Logger.info(BLUE + "---------------------------------------------" + RESET);
         Logger.info(CYAN + "------- Ellithium Engine Setup --------------" + RESET);
@@ -238,6 +267,7 @@ public class CustomTestNGListener extends TestListenerAdapter implements IAlterS
 
     @Override
     public void onExecutionFinish() {
+        if (isRehearsal()) return;
         ConfigContext.setOnExecution(false);
         TestLifecycleEventBus.getInstance().publishExecutionFinished();
         long timeFinishMills = System.currentTimeMillis();
@@ -295,6 +325,7 @@ public class CustomTestNGListener extends TestListenerAdapter implements IAlterS
      */
     @Override
     public void beforeInvocation(IInvokedMethod method, ITestResult testResult) {
+        if (isRehearsal()) return;
         Reporter.flushPendingStep();
         if (testResult != null) {
             if (method.isTestMethod() || (method.getTestMethod() != null && method.getTestMethod().isBeforeMethodConfiguration())) {
@@ -398,6 +429,7 @@ public class CustomTestNGListener extends TestListenerAdapter implements IAlterS
 
     @Override
     public void afterInvocation(IInvokedMethod method, ITestResult testResult) {
+        if (isRehearsal()) return;
         Reporter.flushPendingStep();
         // Capture the driver right after @BeforeClass so we can restore it on worker
         // threads.
