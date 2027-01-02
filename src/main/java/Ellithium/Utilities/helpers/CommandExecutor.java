@@ -8,6 +8,7 @@ import java.nio.file.*;
 import java.util.*;
 import java.awt.Desktop;
 import java.awt.GraphicsEnvironment;
+import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -47,7 +48,7 @@ public class CommandExecutor {
      * @return exit code of the process.
      */
     public static int executeCommand(List<String> commandList) {
-        return executeCommand(commandList, 0, java.util.concurrent.TimeUnit.MILLISECONDS);
+        return executeCommand(commandList, 0, TimeUnit.MILLISECONDS);
     }
 
     /**
@@ -57,7 +58,7 @@ public class CommandExecutor {
      * @param unit time unit for timeout.
      * @return exit code of the process, or -1 on failure/timeout.
      */
-    public static int executeCommand(List<String> commandList, long timeout, java.util.concurrent.TimeUnit unit) {
+    public static int executeCommand(List<String> commandList, long timeout, TimeUnit unit) {
         if (commandList == null || commandList.isEmpty()) {
             Reporter.log("Cannot execute null or empty command list", LogLevel.WARN);
             return -1;
@@ -67,22 +68,13 @@ public class CommandExecutor {
         try {
             ProcessBuilder builder = new ProcessBuilder(commandList);
             builder.redirectErrorStream(true);
-            Process process = builder.start();
-            String output = captureProcessOutput(process);
-            int exitCode;
-            if (timeout > 0 && unit != null) {
-                boolean finished = process.waitFor(timeout, unit);
-                if (!finished) {
-                    process.destroyForcibly();
-                    Reporter.log("Command timed out after " + timeout + " " + unit + ": " + cmdStr, LogLevel.ERROR);
-                    return -1;
-                }
-                exitCode = process.exitValue();
-            } else {
-                exitCode = process.waitFor();
+            CommandResult result = waitForCommand(builder.start(), timeout, unit);
+            if (result.timedOut()) {
+                Reporter.log("Command timed out after " + timeout + " " + unit + ": " + cmdStr, LogLevel.ERROR);
+                return -1;
             }
-            logCommandResult(cmdStr, exitCode, output);
-            return exitCode;
+            logCommandResult(cmdStr, result.exitCode(), result.output());
+            return result.exitCode();
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             Reporter.log("Command execution error: " + e.getMessage(), LogLevel.ERROR);
@@ -93,15 +85,62 @@ public class CommandExecutor {
         }
     }
 
+    private record CommandResult(int exitCode, String output, boolean timedOut) {
+    }
+
+    /**
+     * Waits for the command while another thread reads its output, so that the time limit also ends a command that is
+     * still writing. Without a limit it waits as long as the command runs.
+     */
+    private static CommandResult waitForCommand(Process process, long timeout, TimeUnit unit)
+            throws IOException, InterruptedException {
+        if (timeout <= 0 || unit == null) {
+            String output = captureProcessOutput(process);
+            return new CommandResult(process.waitFor(), output, false);
+        }
+        long deadline = System.nanoTime() + unit.toNanos(timeout);
+        StringBuffer output = new StringBuffer();
+        Thread reader = Thread.ofPlatform().daemon().name("command-output").start(() -> {
+            try {
+                readOutput(process, output);
+            } catch (IOException e) {
+                // the output closes when the command is stopped
+            }
+        });
+        try {
+            if (!process.waitFor(timeout, unit)) {
+                destroyWithChildren(process);
+                return new CommandResult(-1, output.toString(), true);
+            }
+            // A program that the command left running can keep the output open. The command itself has ended.
+            reader.join(Math.max(1, TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime())));
+            return new CommandResult(process.exitValue(), output.toString(), false);
+        } catch (InterruptedException e) {
+            destroyWithChildren(process);
+            throw e;
+        }
+    }
+
+    /** The command usually runs inside a shell, and stopping only the shell leaves the command running. */
+    private static void destroyWithChildren(Process process) {
+        List<ProcessHandle> children = process.descendants().toList();
+        process.destroyForcibly();
+        children.forEach(ProcessHandle::destroyForcibly);
+    }
+
     private static String captureProcessOutput(Process process) throws IOException {
-        StringBuilder output = new StringBuilder();
+        StringBuffer output = new StringBuffer();
+        readOutput(process, output);
+        return output.toString();
+    }
+
+    private static void readOutput(Process process, StringBuffer output) throws IOException {
         try (BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream(), java.nio.charset.StandardCharsets.UTF_8))) {
             String line;
             while ((line = reader.readLine()) != null) {
                 output.append(line).append(System.lineSeparator());
             }
         }
-        return output.toString();
     }
 
     private static void logCommandResult(String command, int exitCode, String output) {
@@ -311,7 +350,7 @@ public class CommandExecutor {
      * @return output from the command execution.
      */
     public static String executeCommandWithOutput(String command) {
-        return executeCommandWithOutput(command, 0, java.util.concurrent.TimeUnit.MILLISECONDS);
+        return executeCommandWithOutput(command, 0, TimeUnit.MILLISECONDS);
     }
 
     /**
@@ -321,7 +360,7 @@ public class CommandExecutor {
      * @param unit time unit for timeout.
      * @return output from the command execution, or null on error.
      */
-    public static String executeCommandWithOutput(String command, long timeout, java.util.concurrent.TimeUnit unit) {
+    public static String executeCommandWithOutput(String command, long timeout, TimeUnit unit) {
         if (command == null || command.isBlank()) {
             Reporter.log("Cannot execute null or blank command with output", LogLevel.WARN);
             return null;
@@ -329,19 +368,12 @@ public class CommandExecutor {
         try {
             ProcessBuilder builder = getProcessBuilder(sanitizeCommand(command));
             builder.redirectErrorStream(true);
-            Process process = builder.start();
-            String output = captureProcessOutput(process);
-            if (timeout > 0 && unit != null) {
-                boolean finished = process.waitFor(timeout, unit);
-                if (!finished) {
-                    process.destroyForcibly();
-                    Reporter.log("Command timed out after " + timeout + " " + unit + ": " + command, LogLevel.ERROR);
-                    return null;
-                }
-            } else {
-                process.waitFor();
+            CommandResult result = waitForCommand(builder.start(), timeout, unit);
+            if (result.timedOut()) {
+                Reporter.log("Command timed out after " + timeout + " " + unit + ": " + command, LogLevel.ERROR);
+                return null;
             }
-            return output;
+            return result.output();
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             Reporter.log("Failed to execute command with output: ", LogLevel.ERROR, command);
