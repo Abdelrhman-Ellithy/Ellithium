@@ -129,6 +129,7 @@ public class SmartTestProgressBarTest {
         bar.onTestFailed(new TestLifecycleEvent.TestFailed("t2", "testMethod2", new RuntimeException("Assertion error"), 150L));
 
         bar.onTestStarted(new TestLifecycleEvent.TestStarted("t3", "testMethod3"));
+        bar.onTestSkipped(new TestLifecycleEvent.TestSkipped("t3", "testMethod3", new RuntimeException("first attempt"), 0, true));
         bar.onTestSkipped(new TestLifecycleEvent.TestSkipped("t3", "testMethod3", new RuntimeException("Skipped")));
 
         ProgressBarRenderer.Snapshot snapshot = bar.getSnapshot();

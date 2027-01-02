@@ -1,4 +1,5 @@
 package Ellithium.core.base;
+import Ellithium.config.management.ConfigContext;
 import Ellithium.core.execution.listener.CustomTestNGListener;
 import io.cucumber.testng.AbstractTestNGCucumberTests;
 import io.cucumber.testng.CucumberOptions;
@@ -10,8 +11,8 @@ import org.testng.annotations.*;
         glue = {"Ellithium.core.execution.listener"},
         plugin = {
                 "pretty",
-                "html:Test-Output/Reports/Cucumber/cucumber.html",
-                "json:Test-Output/Reports/Cucumber/cucumber.json",
+                "html:" + ConfigContext.DEFAULT_OUTPUT_FOLDER + "/Reports/Cucumber/cucumber.html",
+                "json:" + ConfigContext.DEFAULT_OUTPUT_FOLDER + "/Reports/Cucumber/cucumber.json",
                 "Ellithium.core.execution.listener.CucumberListener"
         }
 )

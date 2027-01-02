@@ -32,7 +32,7 @@ public class ScreenRecordingLifecycleSubscriber implements TestLifecycleSubscrib
     @Override
     public void onTestSkipped(TestLifecycleEvent.TestSkipped event) {
         if (event == null || event.testIdentifier() == null) return;
-        stopRecording(event.testIdentifier(), "SKIPPED");
+        stopRecording(event.testIdentifier(), event.retried() ? "FAILED" : "SKIPPED");
     }
 
     @Override

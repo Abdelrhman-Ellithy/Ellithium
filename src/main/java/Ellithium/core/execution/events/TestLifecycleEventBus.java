@@ -126,4 +126,8 @@ public final class TestLifecycleEventBus {
     public void publishTestSkipped(String testIdentifier, String testName, Throwable throwable) {
         publish(new TestLifecycleEvent.TestSkipped(testIdentifier, testName, throwable));
     }
+
+    public void publishTestRetried(String testIdentifier, String testName, Throwable throwable) {
+        publish(new TestLifecycleEvent.TestSkipped(testIdentifier, testName, throwable, System.currentTimeMillis(), true));
+    }
 }
