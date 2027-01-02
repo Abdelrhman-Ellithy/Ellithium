@@ -35,7 +35,8 @@ public final class AllureEnvironmentManager {
     }
 
     /**
-     * Resolves the target Allure results directory.
+     * Resolves the target Allure results directory. Allure chooses it before any code of Ellithium runs, so it follows
+     * Allure's own setting and not the output folder of Ellithium.
      *
      * @return File object pointing to the results directory
      */
@@ -46,7 +47,7 @@ public final class AllureEnvironmentManager {
             resultsPath = PropertyHelper.getDataFromProperties(allurePropertiesFilePath, "allure.results.directory");
         }
         if (resultsPath == null || resultsPath.isBlank()) {
-            resultsPath = "Test-Output" + File.separator + "Reports" + File.separator + "Allure" + File.separator
+            resultsPath = ConfigContext.DEFAULT_OUTPUT_FOLDER + File.separator + "Reports" + File.separator + "Allure" + File.separator
                     + "allure-results";
         }
         File dir = new File(resultsPath);
@@ -80,7 +81,8 @@ public final class AllureEnvironmentManager {
         File envFile = new File(resultsDir, "environment.properties");
 
         Properties props = new Properties();
-        props.setProperty("Framework", "Ellithium 3.4.0");
+        props.setProperty("Framework", "Ellithium " + ConfigContext.getEllithiumVersion());
+        props.setProperty("Run.Id", RunReport.runId());
         props.setProperty("Java.Version",
                 System.getProperty("java.version") + " (" + System.getProperty("java.vendor") + ")");
         props.setProperty("Operating.System",

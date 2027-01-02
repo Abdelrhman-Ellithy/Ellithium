@@ -200,10 +200,10 @@ public class StartUpLoader {
         boolean exists=PropertyHelper.keyExists(allurePath,"allure.report.directory");
         String allureReportPath;
         if (exists){
-            allureReportPath= PropertyHelper.getDataFromProperties(allurePath,"allure.report.directory");
+            allureReportPath= ConfigContext.inOutputFolder(PropertyHelper.getDataFromProperties(allurePath,"allure.report.directory"));
         }
         else{
-            allureReportPath= "Test-Output"+File.separator+"Reports"+File.separator+"Allure"+File.separator+"allure-report";
+            allureReportPath= ConfigContext.getOutputFolder()+File.separator+"Reports"+File.separator+"Allure"+File.separator+"allure-report";
         }
         if (!checkFileExists(allureReportPath)) {
             File allureReportDirectory = new File(allureReportPath);
@@ -218,7 +218,7 @@ public class StartUpLoader {
              allureResultsPath= PropertyHelper.getDataFromProperties(allurePath,"allure.results.directory");
         }
         else {
-            allureResultsPath="Test-Output"+File.separator+"Reports"+File.separator+"Allure"+File.separator+"allure-results";
+            allureResultsPath=ConfigContext.DEFAULT_OUTPUT_FOLDER+File.separator+"Reports"+File.separator+"Allure"+File.separator+"allure-results";
         }
         if (!checkFileExists(allureResultsPath)) {
             File allureResultsDirectory = new File(allureResultsPath);
@@ -280,10 +280,10 @@ public class StartUpLoader {
         exists=PropertyHelper.keyExists(ConfigContext.getLogFilePath(), "property.basePath");
         String logFolderPath;
         if (exists){
-            logFolderPath = PropertyHelper.getDataFromProperties(ConfigContext.getLogFilePath(), "property.basePath");
+            logFolderPath = ConfigContext.resolveLogFolder(PropertyHelper.getDataFromProperties(ConfigContext.getLogFilePath(), "property.basePath"));
         }
         else{
-            logFolderPath= "Test-Output"+File.separator+"Logs";
+            logFolderPath= ConfigContext.getOutputFolder()+File.separator+"Logs";
         }
         String logFilePath = logFolderPath.concat(File.separator)
                 .concat(Objects.requireNonNull(PropertyHelper.getDataFromProperties(ConfigContext.getLogFilePath(), "property.fileName")));

@@ -16,6 +16,10 @@ import static Ellithium.core.logging.LogLevel.*;
 import static Ellithium.core.logging.LogLevel.DEBUG;
 
 public class Logger {
+    static {
+        ConfigContext.getOutputFolder(); // Log4j looks for the output folder when the first logger is created
+    }
+
     private static final String FQCN = Logger.class.getName();
     private static final String REPORTER_FQCN = "Ellithium.core.reporting.Reporter";
 

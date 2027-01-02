@@ -35,4 +35,12 @@ public interface TestResultCollector {
      * @return true if the test is from Cucumber
      */
     boolean isCucumberTest(ITestResult result);
+
+    /**
+     * An attempt failed, and the test runs again. Only the last attempt counts as the result of the test.
+     * Called on the thread that ran the attempt.
+     * @param result The attempt that is repeated
+     */
+    default void attemptIsRetried(ITestResult result) {
+    }
 }

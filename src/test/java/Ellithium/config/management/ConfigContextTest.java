@@ -1,5 +1,6 @@
 package Ellithium.config.management;
 
+import Ellithium.core.ai.HardNegativeStore;
 import org.testng.Assert;
 import org.testng.annotations.AfterMethod;
 import org.testng.annotations.BeforeMethod;
@@ -38,6 +39,39 @@ public class ConfigContextTest {
         Assert.assertNotNull(ConfigContext.getEllithuiumVersion());
         Assert.assertFalse(ConfigContext.getEllithuiumVersion().isBlank());
         Assert.assertEquals(ConfigContext.getEllithiumVersion(), ConfigContext.getEllithuiumVersion());
+    }
+
+    // ── Output folder ──────────────────────────────────────────────────────
+
+    @Test
+    public void outputFolder_commandLineWinsOverFileAndDefault() {
+        Assert.assertEquals(ConfigContext.chooseOutputFolder("one-run", "always"), "one-run");
+        Assert.assertEquals(ConfigContext.chooseOutputFolder(null, " always "), "always");
+        Assert.assertEquals(ConfigContext.chooseOutputFolder(" ", ""), "Test-Output");
+    }
+
+    @Test
+    public void outputFolder_movesOnlyPathsOfTheDefaultFolder() {
+        Assert.assertEquals(ConfigContext.moved("Test-Output/Reports/Allure/allure-results", "D:/out/1"),
+                "D:/out/1/Reports/Allure/allure-results");
+        Assert.assertEquals(ConfigContext.moved("Test-Output\\Logs", "out"), "out\\Logs");
+        for (String own : new String[]{"my-results", "Test-Output-old/x", "/srv/allure", ""}) {
+            Assert.assertEquals(ConfigContext.moved(own, "out"), own);
+        }
+        Assert.assertNull(ConfigContext.moved(null, "out"));
+    }
+
+    @Test
+    public void outputFolder_logFolderKeepsAPathThatTheUserWrote() {
+        Assert.assertEquals(ConfigContext.resolveLogFolder("${sys:ellithium.output.directory:-Test-Output}/Logs"),
+                ConfigContext.getOutputFolder() + "/Logs");
+        Assert.assertEquals(ConfigContext.resolveLogFolder("Test-Output/Logs"), "Test-Output/Logs");
+    }
+
+    @Test
+    public void outputFolder_neverMovesWhatHealingLearned() {
+        Assert.assertTrue(HardNegativeStore.OUTPUT_FILE.startsWith("Test-Output"));
+        Assert.assertTrue(ConfigContext.getCheckerFilePath().startsWith("Test-Output"));
     }
 
     // ── retryCount ─────────────────────────────────────────────────────────
