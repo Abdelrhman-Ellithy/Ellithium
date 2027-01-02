@@ -44,7 +44,7 @@ public class GeneralHandler {
             if (camera == null) return null;
             File screenshot = camera.getScreenshotAs(OutputType.FILE);
             String name = (browserName != null ? browserName.toUpperCase() : "UNKNOWN") + "-" + (testName != null ? testName : "test") + "-" + TestDataGenerator.getTimeStamp();
-            File screenShotFile = new File("Test-Output"+ File.separator +"ScreenShots"+ File.separator +"Failed"+ File.separator + name + ".png");
+            File screenShotFile = new File(ConfigContext.getFailedScreenShotPath() + File.separator + name + ".png");
             if (screenShotFile.getParentFile() != null && !screenShotFile.getParentFile().exists()) {
                 screenShotFile.getParentFile().mkdirs();
             }

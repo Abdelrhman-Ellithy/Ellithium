@@ -96,7 +96,7 @@ class SourcePatchQueue {
     private void exportProposals(java.util.Collection<AISelfHealer.SourcePatch> patches) {
         if (patches == null || patches.isEmpty()) return;
         try {
-            java.nio.file.Path proposalDir = java.nio.file.Paths.get("Test-Output", "healing-proposals");
+            java.nio.file.Path proposalDir = java.nio.file.Paths.get(Ellithium.config.management.ConfigContext.getOutputFolder(), "healing-proposals");
             java.nio.file.Files.createDirectories(proposalDir);
 
             // 1. JSON manifest
@@ -137,7 +137,7 @@ class SourcePatchQueue {
             }
             Ellithium.core.ai.internal.AtomicFiles.writeString(proposalDir.resolve("healing-locators.patch"), diff.toString());
 
-            Reporter.log("[SOURCE-PATCH] Exported " + patches.size() + " proposal(s) to Test-Output/healing-proposals/", LogLevel.INFO_GREEN);
+            Reporter.log("[SOURCE-PATCH] Exported " + patches.size() + " proposal(s) to " + proposalDir, LogLevel.INFO_GREEN);
         } catch (Exception e) {
             Reporter.log("[SOURCE-PATCH] Failed to export healing proposals: " + e.getMessage(), LogLevel.WARN);
         }

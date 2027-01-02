@@ -73,4 +73,21 @@ public class AllureHelperTest {
     public void testAddEnvironmentDetailsToReport_doesNotThrow() {
         AllureHelper.addEnvironmentDetailsToReport();
     }
+
+    @Test
+    public void deleteAllureResultsDir_keepsTheUsualFolderWhenThisRunWritesElsewhere() throws Exception {
+        java.nio.file.Path usual = java.nio.file.Path.of("Test-Output", "Reports", "Allure", "allure-results");
+        java.nio.file.Files.createDirectories(usual);
+        java.nio.file.Path ofAnotherRun = java.nio.file.Files.writeString(usual.resolve("of-another-run.txt"), "keep");
+        String before = System.getProperty("allure.results.directory");
+        System.setProperty("allure.results.directory", "target/results-of-this-run");
+        try {
+            AllureHelper.deleteAllureResultsDir();
+            Assert.assertTrue(java.nio.file.Files.exists(ofAnotherRun));
+        } finally {
+            if (before == null) System.clearProperty("allure.results.directory");
+            else System.setProperty("allure.results.directory", before);
+            java.nio.file.Files.deleteIfExists(ofAnotherRun);
+        }
+    }
 }

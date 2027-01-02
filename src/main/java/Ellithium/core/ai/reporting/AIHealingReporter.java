@@ -56,8 +56,8 @@ public class AIHealingReporter {
     }
 
     /**
-     * Generates the end-of-run heal report: {@code Test-Output/Reports/healing-report.md} (appended per
-     * run) and {@code Test-Output/Reports/healing-report.json} (this run only). Each heal lists its page,
+     * Generates the end-of-run heal report: {@code Reports/healing-report.md} (appended per run) and
+     * {@code Reports/healing-report.json} (this run only), both in the output folder. Each heal lists its page,
      * broken and healed locator, tier, confidence, whether the Page Object source was patched, and the
      * post-heal click effect check (match / mismatch / unknown).
      * Call this in the test suite teardown.
@@ -81,7 +81,7 @@ public class AIHealingReporter {
             wholeRun = new ArrayList<>(reportedThisRun);
         }
 
-        File reportDir = new File("Test-Output", "Reports");
+        File reportDir = new File(Ellithium.config.management.ConfigContext.getOutputFolder(), "Reports");
         if (!reportDir.exists() && !reportDir.mkdirs()) {
             Reporter.log("Failed to create Reports directory for AI Healing Report", LogLevel.ERROR);
             // Still persist learned state even if the report dir can't be created.
@@ -285,7 +285,7 @@ public class AIHealingReporter {
             Reporter.log("[CI-HEAL-ALERT] " + usedHeals + " heal(s) used this run — threshold="
                     + threshold + ". Review healing-telemetry.json and update locators.", LogLevel.ERROR);
             try {
-                java.nio.file.Path statusPath = java.nio.file.Paths.get("Test-Output", ".healstatus");
+                java.nio.file.Path statusPath = java.nio.file.Paths.get(Ellithium.config.management.ConfigContext.getOutputFolder(), ".healstatus");
                 java.nio.file.Files.createDirectories(statusPath.getParent());
                 java.nio.file.Files.writeString(statusPath,
                         "used=" + usedHeals + "\nthreshold=" + threshold + "\nalert=true\n");

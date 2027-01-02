@@ -66,6 +66,42 @@ public class CommandExecutorTests {
         Assert.assertEquals(exitCode, 0);
     }
 
+    /** Runs for 30 seconds and keeps its output open all the time. */
+    private static List<String> longCommand() {
+        return OperatingSystem.IS_WINDOWS
+                ? List.of("cmd.exe", "/c", "ping", "-n", "30", "127.0.0.1")
+                : List.of("sh", "-c", "echo started; sleep 30; echo ended");
+    }
+
+    private static boolean longCommandStillRuns() {
+        return ProcessHandle.current().descendants()
+                .map(process -> process.info().command().orElse(""))
+                .anyMatch(command -> command.toLowerCase().endsWith("ping.exe") || command.endsWith("sleep"));
+    }
+
+    @Test(timeOut = 20_000)
+    public void testExecuteCommandList_timeoutEndsACommandThatIsStillWriting() {
+        long start = System.nanoTime();
+        int exitCode = CommandExecutor.executeCommand(longCommand(), 1, TimeUnit.SECONDS);
+        Assert.assertEquals(exitCode, -1);
+        Assert.assertTrue(TimeUnit.NANOSECONDS.toSeconds(System.nanoTime() - start) < 10);
+        Assert.assertFalse(longCommandStillRuns(), "the command must end together with its shell");
+    }
+
+    @Test(timeOut = 20_000)
+    public void testExecuteCommandWithOutput_timeoutEndsACommandThatIsStillWriting() {
+        String command = OperatingSystem.IS_WINDOWS ? "ping -n 30 127.0.0.1" : "sleep 30";
+        Assert.assertNull(CommandExecutor.executeCommandWithOutput(command, 1, TimeUnit.SECONDS));
+    }
+
+    @Test(timeOut = 20_000)
+    public void testExecuteCommandWithOutput_keepsAllOutputWithinTheTimeout() {
+        String command = OperatingSystem.IS_WINDOWS ? "for /L %i in (1,1,3000) do @echo line-%i" : "seq -f line-%.0f 3000";
+        String output = CommandExecutor.executeCommandWithOutput(command, 15, TimeUnit.SECONDS);
+        Assert.assertNotNull(output);
+        Assert.assertEquals(output.lines().filter(line -> line.startsWith("line-")).count(), 3000);
+    }
+
     @Test
     public void testExecuteCommand_nullAndBlankGuards() {
         // None should throw exception
