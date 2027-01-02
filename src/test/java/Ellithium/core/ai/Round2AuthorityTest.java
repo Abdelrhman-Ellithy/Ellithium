@@ -150,10 +150,21 @@ public class Round2AuthorityTest {
     // ───────────── escaping ─────────────
 
     @Test
-    public void uiAutomatorTextIsEscapedOnlyWhenNeeded() {
-        assertEquals(LocatorText.uiAutomatorText("Sign in"), "Sign in");
-        assertEquals(LocatorText.uiAutomatorText("Say \"hi\" \\ bye"), "Say \\\"hi\\\" \\\\ bye");
+    public void uiAutomatorTextIsReadByTheDriverAsItWas() {
+        for (String text : new String[]{"Sign in", "Say \"hi\" \\ bye", "C:\\temp\\new", "a\\\"b", "\"", "\\n is no line break"}) {
+            assertTrue(LocatorText.fitsUiAutomator(text), text);
+            assertEquals(asTheDriverReads("\"" + LocatorText.uiAutomatorText(text) + "\")"), text);
+        }
         assertEquals(LocatorText.uiAutomatorText(null), "");
+        assertFalse(LocatorText.fitsUiAutomator("ends with \\") || LocatorText.fitsUiAutomator(null));
+    }
+
+    /** The two steps of UiExpressionParser in the UiAutomator2 server: find the closing quote, then turn {@code \"} into a quote. */
+    private static String asTheDriverReads(String rest) {
+        int end = 0;
+        do end++; while (rest.charAt(end) != '"' || rest.charAt(end - 1) == '\\');
+        assertEquals(rest.substring(end), "\")", "the text ends at the wrong quote");
+        return rest.substring(1, end).replaceAll("\\\\\"", "\"");
     }
 
     // ───────────── telemetry ─────────────

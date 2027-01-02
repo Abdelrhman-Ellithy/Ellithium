@@ -310,8 +310,10 @@ public final class HealedLocatorBuilder {
         String text   = attr(target, "text");
         List<Candidate> cands = new ArrayList<>();
         if (present(text)) {
-            cands.add(new Candidate(AppiumBy.androidUIAutomator("new UiSelector().text(\"" + Ellithium.core.ai.internal.LocatorText.uiAutomatorText(text) + "\")"),
-                    "appium", text, "ui-text", W_TEXT));
+            if (Ellithium.core.ai.internal.LocatorText.fitsUiAutomator(text)) {
+                cands.add(new Candidate(AppiumBy.androidUIAutomator("new UiSelector().text(\"" + Ellithium.core.ai.internal.LocatorText.uiAutomatorText(text) + "\")"),
+                        "appium", text, "ui-text", W_TEXT));
+            }
             String base = present(rawTag) ? rawTag : "*";
             cands.add(new Candidate(By.xpath("//" + base + "[@text=" + SemanticLocatorResolver.xpathLiteral(text) + "]"),
                     "xpath", text, "xpath-text", W_TEXT_ATTR));
