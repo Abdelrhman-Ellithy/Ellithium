@@ -1,6 +1,10 @@
 package Ellithium.config.management;
 
 import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Properties;
 import java.util.concurrent.atomic.AtomicInteger;
 
 public class ConfigContext {
@@ -20,6 +24,15 @@ public class ConfigContext {
         public static String getEllithiumVersion() {
                 return EllithuiumVersion;
         }
+
+        /** The setting for the folder that receives the reports, logs, screenshots and videos of a run. */
+        public static final String OUTPUT_FOLDER_PROPERTY = "ellithium.output.directory";
+
+        /**
+         * The output folder without a setting. What Ellithium learns for later runs (baselines, rejected locators, click
+         * effects) always stays here, so that another output folder never changes how a locator is healed.
+         */
+        public static final String DEFAULT_OUTPUT_FOLDER = "Test-Output";
 
         private static final AtomicInteger retryCount = new AtomicInteger(0);
 
@@ -45,14 +58,70 @@ public class ConfigContext {
         private static final String basePropertyFolderPath = "src" + File.separator + "main" + File.separator
                         + "resources" +
                         File.separator + "properties" + File.separator;
-        private static final String checkerFilePath = "Test-Output" + File.separator + "UpdateChecker" + File.separator
-                        + "checker.json";
-        private static final String failedScreenShotPath = "Test-Output" + File.separator + "ScreenShots"
+        private static final String outputFolder = chooseOutputFolder(System.getProperty(OUTPUT_FOLDER_PROPERTY),
+                        readSetting(configFilePath, OUTPUT_FOLDER_PROPERTY));
+        private static final String checkerFilePath = DEFAULT_OUTPUT_FOLDER + File.separator + "UpdateChecker"
+                        + File.separator + "checker.json";
+        private static final String failedScreenShotPath = outputFolder + File.separator + "ScreenShots"
                         + File.separator + "Failed";
-        private static final String capturedScreenShotPath = "Test-Output" + File.separator + "ScreenShots"
+        private static final String capturedScreenShotPath = outputFolder + File.separator + "ScreenShots"
                         + File.separator + "Captured";
-        private static final String recordedExecutionsPath = "Test-Output" + File.separator + "RecordedExecutions";
-        private static final String checkerFolderPath = "Test-Output" + File.separator + "UpdateChecker";
+        private static final String recordedExecutionsPath = outputFolder + File.separator + "RecordedExecutions";
+        private static final String checkerFolderPath = DEFAULT_OUTPUT_FOLDER + File.separator + "UpdateChecker";
+
+        static {
+                // Log4j reads its folder by itself and finds it there. Nothing changes without the setting.
+                if (!outputFolder.equals(DEFAULT_OUTPUT_FOLDER)) {
+                        System.setProperty(OUTPUT_FOLDER_PROPERTY, outputFolder);
+                }
+        }
+
+        /** The command line wins over config.properties. */
+        static String chooseOutputFolder(String commandLine, String configured) {
+                for (String folder : new String[] { commandLine, configured }) {
+                        if (folder != null && !folder.isBlank()) {
+                                return folder.trim();
+                        }
+                }
+                return DEFAULT_OUTPUT_FOLDER;
+        }
+
+        /** Plain reading: this class loads before the logger, and the helper for property files logs. */
+        private static String readSetting(String file, String key) {
+                Properties settings = new Properties();
+                try (var reader = Files.newBufferedReader(Path.of(file))) {
+                        settings.load(reader);
+                } catch (IOException | IllegalArgumentException e) {
+                        return null; // no file yet, so the default counts
+                }
+                return settings.getProperty(key);
+        }
+
+        /** The folder that receives the reports, logs, screenshots and videos of this run. */
+        public static String getOutputFolder() {
+                return outputFolder;
+        }
+
+        /**
+         * Moves a configured path into the output folder when it points into the default one, as the property files do that
+         * Ellithium creates. Any other path is the user's own choice and stays as it is.
+         */
+        public static String inOutputFolder(String path) {
+                return moved(path, outputFolder);
+        }
+
+        static String moved(String path, String folder) {
+                if (path == null || !path.startsWith(DEFAULT_OUTPUT_FOLDER)) {
+                        return path;
+                }
+                String rest = path.substring(DEFAULT_OUTPUT_FOLDER.length());
+                return rest.isEmpty() || rest.charAt(0) == '/' || rest.charAt(0) == '\\' ? folder + rest : path;
+        }
+
+        /** The log folder as Log4j sees it: with the setting filled in, and otherwise exactly as written. */
+        public static String resolveLogFolder(String basePath) {
+                return basePath.replace("${sys:" + OUTPUT_FOLDER_PROPERTY + ":-" + DEFAULT_OUTPUT_FOLDER + "}", outputFolder);
+        }
 
         public static String getCheckerFilePath() {
                 return checkerFilePath;

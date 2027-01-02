@@ -31,7 +31,8 @@ import java.util.Map;
  */
 class BaselineSqliteStorage {
 
-    static final String DEFAULT_DB_FILE = "Test-Output" + File.separator + "healing-baselines.db";
+    static final String DEFAULT_DB_FILE = Ellithium.config.management.ConfigContext.DEFAULT_OUTPUT_FOLDER
+            + File.separator + "healing-baselines.db";
     private static final Gson GSON = new GsonBuilder().create();
     private static final Type LIST_TYPE = new TypeToken<List<ElementFingerprint>>() {}.getType();
 
