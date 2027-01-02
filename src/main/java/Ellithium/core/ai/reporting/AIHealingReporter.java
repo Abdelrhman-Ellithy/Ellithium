@@ -6,6 +6,7 @@ import Ellithium.core.ai.healing.BaselineStore;
 import Ellithium.core.ai.models.HealingResult;
 import Ellithium.core.logging.LogLevel;
 import Ellithium.core.reporting.Reporter;
+import Ellithium.core.reporting.internal.RunReport;
 
 import Ellithium.Utilities.ai.HealingStrategy;
 import Ellithium.core.ai.config.AIConfigLoader;
@@ -52,12 +53,14 @@ public class AIHealingReporter {
         HealedLocatorEntry entry = new HealedLocatorEntry(filePath, brokenLocator, result,
                 pageClassName, methodName, actionType, lineNumber);
         entry.step = BddStepContext.redacted(BddStepContext.current());
+        entry.healId = RunReport.nextHealId();
+        entry.testId = RunReport.testIdOf(HealingTelemetryStore.attributedTest());
         queuedChanges.add(entry);
     }
 
     /**
-     * Generates the end-of-run heal report: {@code Test-Output/Reports/healing-report.md} (appended per
-     * run) and {@code Test-Output/Reports/healing-report.json} (this run only). Each heal lists its page,
+     * Generates the end-of-run heal report: {@code Reports/healing-report.md} (appended per run) and
+     * {@code Reports/healing-report.json} (this run only), both in the output folder. Each heal lists its page,
      * broken and healed locator, tier, confidence, whether the Page Object source was patched, and the
      * post-heal click effect check (match / mismatch / unknown).
      * Call this in the test suite teardown.
@@ -81,7 +84,7 @@ public class AIHealingReporter {
             wholeRun = new ArrayList<>(reportedThisRun);
         }
 
-        File reportDir = new File("Test-Output", "Reports");
+        File reportDir = new File(Ellithium.config.management.ConfigContext.getOutputFolder(), "Reports");
         if (!reportDir.exists() && !reportDir.mkdirs()) {
             Reporter.log("Failed to create Reports directory for AI Healing Report", LogLevel.ERROR);
             // Still persist learned state even if the report dir can't be created.
@@ -105,6 +108,8 @@ public class AIHealingReporter {
 
     /** One heal as it appears in the report. Field names are the JSON keys. */
     static final class HealReportRow {
+        String healId;
+        String testId;               // the test that used the heal, else null
         final String page;
         final String file;
         final String method;
@@ -147,6 +152,8 @@ public class AIHealingReporter {
             HealReportRow r = row(e.filePath, e.brokenLocator, e.result, e.pageClassName, e.methodName, e.actionType,
                     e.lineNumber, telemetry);
             r.step = e.step;
+            r.healId = e.healId;
+            r.testId = e.testId;
             rows.add(r);
         }
         return rows;
@@ -223,7 +230,8 @@ public class AIHealingReporter {
     static String renderMarkdown(List<HealReportRow> rows) {
         StringBuilder w = new StringBuilder();
         w.append("\n---\n\n## Run: ")
-                .append(LocalDateTime.now().format(DateTimeFormatter.ISO_LOCAL_DATE_TIME)).append("\n\n");
+                .append(LocalDateTime.now().format(DateTimeFormatter.ISO_LOCAL_DATE_TIME))
+                .append(" (").append(RunReport.runId()).append(")\n\n");
         w.append("The following locators failed during execution and were healed by the AI Engine.\n\n");
         w.append("| # | Page | File | Method | Action | Broken Locator | Healed Locator | Tier | Confidence | Source | Effect |\n");
         w.append("|---|------|------|--------|--------|----------------|----------------|------|------------|--------|--------|\n");
@@ -265,6 +273,8 @@ public class AIHealingReporter {
 
     static void writeJson(File reportFile, List<HealReportRow> rows) {
         Map<String, Object> out = new LinkedHashMap<>();
+        out.put("schemaVersion", RunReport.SCHEMA_VERSION);
+        out.put("runId", RunReport.runId());
         out.put("generatedAt", Instant.now().toString());
         out.put("heals", rows.size());
         out.put("suspiciousHeals", rows.stream().filter(r -> "mismatch".equals(r.effectCheck)).count());
@@ -285,7 +295,7 @@ public class AIHealingReporter {
             Reporter.log("[CI-HEAL-ALERT] " + usedHeals + " heal(s) used this run — threshold="
                     + threshold + ". Review healing-telemetry.json and update locators.", LogLevel.ERROR);
             try {
-                java.nio.file.Path statusPath = java.nio.file.Paths.get("Test-Output", ".healstatus");
+                java.nio.file.Path statusPath = java.nio.file.Paths.get(Ellithium.config.management.ConfigContext.getOutputFolder(), ".healstatus");
                 java.nio.file.Files.createDirectories(statusPath.getParent());
                 java.nio.file.Files.writeString(statusPath,
                         "used=" + usedHeals + "\nthreshold=" + threshold + "\nalert=true\n");
@@ -302,6 +312,8 @@ public class AIHealingReporter {
         final String actionType;
         final int lineNumber;
         String step;
+        String healId;
+        String testId;
 
         HealedLocatorEntry(String filePath, String brokenLocator, HealingResult result,
                           String pageClassName, String methodName, String actionType, int lineNumber) {

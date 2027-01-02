@@ -1,5 +1,6 @@
 package Ellithium.core.execution.listener;
 
+import Ellithium.core.reporting.internal.RunReport;
 import Ellithium.core.ai.HealingTelemetryStore;
 import Ellithium.core.execution.Analyzer.RetryAnalyzer;
 import Ellithium.core.execution.context.TestContext;
@@ -10,6 +11,7 @@ import org.testng.annotations.BeforeMethod;
 import org.testng.annotations.Test;
 import org.testng.annotations.ITestAnnotation;
 
+import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -21,7 +23,8 @@ public class CustomTestNGListenerTest {
 
     @BeforeMethod
     public void setUp() {
-        listener = new CustomTestNGListener();
+        // with a summary of its own, so that the played results do not end up in the one of this run
+        listener = new CustomTestNGListener(new RunReport.Summary(Path.of("target", "listener-test", "run-summary.json")));
     }
 
     @AfterMethod
@@ -109,6 +112,36 @@ public class CustomTestNGListenerTest {
         listener.onTestStart(result);
         listener.onTestFailure(result);
         Assert.assertNull(org.apache.logging.log4j.ThreadContext.get("testIdentifier"));
+    }
+
+    /** Maven's rehearsal reports every test as passed, without running one. */
+    @Test
+    public void aRehearsalIsNotReported() throws Exception {
+        java.nio.file.Path results = java.nio.file.Files.createTempDirectory("allure-results");
+        String before = System.getProperty("allure.results.directory");
+        boolean onExecution = Ellithium.config.management.ConfigContext.isOnExecution();
+        ITestResult result = mock(ITestResult.class);
+        when(result.getName()).thenReturn("rehearsed");
+        org.apache.logging.log4j.ThreadContext.remove("testIdentifier");
+        System.setProperty("allure.results.directory", results.toString());
+        System.setProperty("testng.mode.dryrun", "true");
+        try {
+            Ellithium.config.management.ConfigContext.setOnExecution(false);
+            listener.onExecutionStart();
+            Assert.assertFalse(Ellithium.config.management.ConfigContext.isOnExecution());
+            listener.onTestStart(result);
+            Assert.assertNull(org.apache.logging.log4j.ThreadContext.get("testIdentifier"));
+            listener.onTestSuccess(result);
+            listener.onExecutionFinish();
+            try (java.util.stream.Stream<java.nio.file.Path> files = java.nio.file.Files.list(results)) {
+                Assert.assertEquals(files.count(), 0, "no environment files either");
+            }
+        } finally {
+            System.clearProperty("testng.mode.dryrun");
+            if (before == null) System.clearProperty("allure.results.directory");
+            else System.setProperty("allure.results.directory", before);
+            Ellithium.config.management.ConfigContext.setOnExecution(onExecution);
+        }
     }
 
     @Test

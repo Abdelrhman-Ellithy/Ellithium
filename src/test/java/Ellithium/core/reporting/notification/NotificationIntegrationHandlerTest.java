@@ -2,7 +2,9 @@ package Ellithium.core.reporting.notification;
 
 import org.mockito.Mockito;
 import org.testng.Assert;
+import org.testng.IResultMap;
 import org.testng.ITestClass;
+import org.testng.ITestContext;
 import org.testng.ITestNGMethod;
 import org.testng.ITestResult;
 import org.testng.annotations.BeforeMethod;
@@ -113,6 +115,67 @@ public class NotificationIntegrationHandlerTest {
         Assert.assertTrue(subjectFailed.contains("FAILED"));
         Assert.assertTrue(subjectFailed.contains("2 failed, 7 passed, 1 skipped of 10"));
         Assert.assertTrue(subjectFailed.contains("[Regression Suite]"));
+    }
+
+    // ── Retried attempts ──────────────────────────────────────────────────
+
+    /** Counts whatever the settings of this project say about notifications. It never sends one. */
+    private static NotificationIntegrationHandler counting() {
+        return new NotificationIntegrationHandler() {
+            @Override
+            public boolean isNotificationSystemEnabled() {
+                return true;
+            }
+        };
+    }
+
+    private static void assertCounts(TestResultSummary summary, long total, long passed, long failed, long skipped) {
+        Assert.assertEquals(List.of(summary.getTotalTests(), summary.getPassedTests(), summary.getFailedTests(),
+                summary.getSkippedTests()), List.of(total, passed, failed, skipped));
+    }
+
+    private static IResultMap results(ITestResult... results) {
+        IResultMap map = Mockito.mock(IResultMap.class);
+        Mockito.when(map.getAllResults()).thenReturn(Set.of(results));
+        return map;
+    }
+
+    @Test
+    public void retriedAttempt_isNotASkippedTest() {
+        ITestResult attempt = mockResult("flaky", PlainTest.class);
+        Mockito.when(attempt.wasRetried()).thenReturn(true);
+        ITestContext context = Mockito.mock(ITestContext.class);
+        Mockito.when(context.getName()).thenReturn("context");
+        IResultMap passed = results(mockResult("flaky", PlainTest.class), mockResult("stable", PlainTest.class));
+        IResultMap skipped = results(attempt, mockResult("dependent", PlainTest.class));
+        Mockito.when(context.getPassedTests()).thenReturn(passed);
+        Mockito.when(context.getSkippedTests()).thenReturn(skipped);
+
+        NotificationIntegrationHandler counting = counting();
+        counting.collectTestResults(context);
+        TestResultSummary summary = counting.summarize();
+        assertCounts(summary, 3, 2, 0, 1);
+        String body = summary.generateHtmlEmailBody();
+        Assert.assertTrue(body.contains("flaky [RETRIED]") && body.contains("dependent [SKIPPED]"), body);
+    }
+
+    @Test
+    public void retriedScenario_countsOnlyItsLastAttempt() {
+        NotificationIntegrationHandler counting = counting();
+        ITestResult scenario = mockResult("runScenario", PlainTest.class);
+        counting.collectCucumberTestResult("Log in", "FAILED", 10);
+        counting.attemptIsRetried(scenario);
+        counting.attemptIsRetried(scenario); // nothing is taken back twice
+        counting.collectCucumberTestResult("Log in", "PASSED", 10);
+        assertCounts(counting.summarize(), 1, 1, 0, 0);
+    }
+
+    @Test
+    public void retriedPlainTest_doesNotChangeTheScenarioBeforeIt() {
+        NotificationIntegrationHandler counting = counting();
+        counting.collectCucumberTestResult("Log in", "FAILED", 10);
+        counting.attemptIsRetried(mockResult("plain", PlainTest.class));
+        assertCounts(counting.summarize(), 1, 0, 1, 0);
     }
 
     @Test

@@ -133,6 +133,7 @@ mvn test -Dtest=LoginTests#validUserSeesTheSecureArea
 
 | File | What it tells you |
 | --- | --- |
+| `Test-Output/run-summary.json` | Every test with its result, for tools. Complete only when `state` is `finished` |
 | `Test-Output/Reports/Allure/allure-results` | Every step, screenshot and error |
 | `Test-Output/Logs` | Full log |
 | `Test-Output/Reports/healing-report.json` | Locators healed in this run, for tools |

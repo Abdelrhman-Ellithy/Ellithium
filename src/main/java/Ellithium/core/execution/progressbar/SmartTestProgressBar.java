@@ -167,8 +167,10 @@ public final class SmartTestProgressBar implements TestLifecycleSubscriber {
     @Override
     public void onTestSkipped(TestLifecycleEvent.TestSkipped event) {
         if (isFinished.get()) return;
-        skipped.incrementAndGet();
-        completed.incrementAndGet();
+        if (!event.retried()) { // the test is not over yet
+            skipped.incrementAndGet();
+            completed.incrementAndGet();
+        }
         activeTests.remove(Thread.currentThread().threadId());
         render(false);
     }
