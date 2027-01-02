@@ -31,6 +31,12 @@ class NotificationIntegrationHandler implements TestResultCollector {
     private final List<String> executedTests = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
     private volatile long executionStartTime = 0;
 
+    /** The scenario that this thread ran last, and how it was counted. TestNG decides only afterwards to run it again. */
+    private final ThreadLocal<CountedScenario> lastScenario = new ThreadLocal<>();
+
+    private record CountedScenario(AtomicLong counter, String entry, String name) {
+    }
+
     /**
      * Default constructor that uses lazy initialization.
      * No heavy operations are performed until notifications are actually needed.
@@ -120,7 +126,13 @@ class NotificationIntegrationHandler implements TestResultCollector {
             }
             if (context.getSkippedTests() != null) {
                 for (ITestResult result : context.getSkippedTests().getAllResults()) {
-                    if (!shouldExcludeFromTestNGCounting(result)) {
+                    if (shouldExcludeFromTestNGCounting(result)) {
+                        continue;
+                    }
+                    if (result.wasRetried()) {
+                        // TestNG calls an attempt that it repeats skipped. The last attempt is the result of the test.
+                        executedTests.add(formatTestResult(result, suiteName, "RETRIED"));
+                    } else {
                         testngSkipped++;
                         testngTests++;
                         executedTests.add(formatTestResult(result, suiteName, "SKIPPED"));
@@ -153,18 +165,49 @@ class NotificationIntegrationHandler implements TestResultCollector {
             String safeStatus = (status != null && !status.isBlank()) ? status : "UNKNOWN";
 
             totalTestsExecuted.incrementAndGet();
-            executedTests.add("Cucumber scenario '" + safeScenario + "' [" + safeStatus.toUpperCase() + "]");
-            switch (safeStatus.toLowerCase()) {
-                case "passed" -> passedTestsExecuted.incrementAndGet();
-                case "failed" -> failedTestsExecuted.incrementAndGet();
-                case "skipped" -> skippedTestsExecuted.incrementAndGet();
-                default -> Reporter.log("Unknown Cucumber test status: " + safeStatus + " for scenario: " + safeScenario,
-                        LogLevel.WARN);
+            String entry = scenarioEntry(safeScenario, safeStatus.toUpperCase());
+            executedTests.add(entry);
+            AtomicLong counter = switch (safeStatus.toLowerCase()) {
+                case "passed" -> passedTestsExecuted;
+                case "failed" -> failedTestsExecuted;
+                case "skipped" -> skippedTestsExecuted;
+                default -> {
+                    Reporter.log("Unknown Cucumber test status: " + safeStatus + " for scenario: " + safeScenario,
+                            LogLevel.WARN);
+                    yield null;
+                }
+            };
+            if (counter != null) {
+                counter.incrementAndGet();
             }
+            lastScenario.set(new CountedScenario(counter, entry, safeScenario));
             Reporter.log("Collected Cucumber test result: " + safeScenario + " - " + safeStatus, LogLevel.DEBUG);
         } catch (Exception e) {
             Reporter.log("Failed to collect Cucumber test result: " + scenarioName + " - " + e.getMessage(),
                     LogLevel.ERROR);
+        }
+    }
+
+    private static String scenarioEntry(String name, String status) {
+        return "Cucumber scenario '" + name + "' [" + status + "]";
+    }
+
+    @Override
+    public void attemptIsRetried(ITestResult result) {
+        CountedScenario scenario = lastScenario.get();
+        lastScenario.remove();
+        if (scenario == null || !isCucumberTest(result)) {
+            return; // TestNG marks its own results, and they are counted at the end
+        }
+        totalTestsExecuted.decrementAndGet();
+        if (scenario.counter() != null) {
+            scenario.counter().decrementAndGet();
+        }
+        synchronized (executedTests) {
+            int place = executedTests.lastIndexOf(scenario.entry());
+            if (place >= 0) {
+                executedTests.set(place, scenarioEntry(scenario.name(), "RETRIED"));
+            }
         }
     }
 
@@ -224,14 +267,7 @@ class NotificationIntegrationHandler implements TestResultCollector {
 
             Reporter.log("Sending execution completion notification: " + notificationReason, LogLevel.INFO_BLUE);
 
-            String suiteName = System.getProperty("ellithium.suite.name", "Test Suite");
-            TestResultSummary summary = new TestResultSummary(
-                    totalTestsExecuted.get(),
-                    passedTestsExecuted.get(),
-                    failedTestsExecuted.get(),
-                    skippedTestsExecuted.get(),
-                    getTotalExecutionTime(),
-                    getAllFailedResults(), executedTests, suiteName);
+            TestResultSummary summary = summarize();
 
             String subject = generateEmailSubject(summary);
             String emailBody = summary.generateHtmlEmailBody();
@@ -250,6 +286,16 @@ class NotificationIntegrationHandler implements TestResultCollector {
             Reporter.log("Failed to send execution completion notifications: " + e.getMessage(), LogLevel.ERROR);
             return false;
         }
+    }
+
+    TestResultSummary summarize() {
+        return new TestResultSummary(
+                totalTestsExecuted.get(),
+                passedTestsExecuted.get(),
+                failedTestsExecuted.get(),
+                skippedTestsExecuted.get(),
+                getTotalExecutionTime(),
+                getAllFailedResults(), executedTests, System.getProperty("ellithium.suite.name", "Test Suite"));
     }
 
     private String formatTestResult(ITestResult result, String suiteName, String status) {

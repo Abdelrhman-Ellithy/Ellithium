@@ -168,11 +168,16 @@ public class CustomTestNGListener extends TestListenerAdapter implements IAlterS
         Reporter.flushPendingStep();
         HealingTelemetryStore.clearCurrentTest();
         if (!testResultCollector.isCucumberTest(result)) {
-            Logger.info(YELLOW + "[SKIPPED] TESTCASE " + result.getName() + " [SKIPPED]" + RESET);
+            String word = result.wasRetried() ? "[RETRIED]" : "[SKIPPED]";
+            Logger.info(YELLOW + word + " TESTCASE " + result.getName() + " " + word + RESET);
         }
         ThreadContext.put("testName", "Ellithium");
         ThreadContext.remove("testIdentifier");
-        TestLifecycleEventBus.getInstance().publishTestSkipped(getTestIdentifier(result), result.getName(), result.getThrowable());
+        if (result.wasRetried()) {
+            TestLifecycleEventBus.getInstance().publishTestRetried(getTestIdentifier(result), result.getName(), result.getThrowable());
+        } else {
+            TestLifecycleEventBus.getInstance().publishTestSkipped(getTestIdentifier(result), result.getName(), result.getThrowable());
+        }
         Ellithium.core.spi.PluginRegistry.getInstance().dispatchTestSkipped(
                 getTestIdentifier(result), result.getName(), result.getThrowable());
     }

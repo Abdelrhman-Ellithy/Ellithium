@@ -55,7 +55,8 @@ final class ClickEffectMonitor {
     static final String SECRET_PARAM_NAMES_JS = "token|access_token|id_token|refresh_token|key|api_key|apikey|secret|client_secret"
             + "|auth|code|password|passwd|session|sessionid|sid|sig|signature|otp|jwt";
 
-    private static final String STORE_FILE = "Test-Output" + java.io.File.separator + "healing-click-effects.json";
+    private static final String STORE_FILE = Ellithium.config.management.ConfigContext.DEFAULT_OUTPUT_FOLDER
+            + java.io.File.separator + "healing-click-effects.json";
 
     /**
      * Page state of the TOP document (URL and open dialogs) when it is readable (same origin), plus the dialogs of the current frame: a

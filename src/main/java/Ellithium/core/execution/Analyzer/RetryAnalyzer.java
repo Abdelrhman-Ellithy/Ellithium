@@ -2,6 +2,8 @@ package Ellithium.core.execution.Analyzer;
 import Ellithium.Utilities.helpers.PropertyHelper;
 import Ellithium.config.management.ConfigContext;
 import Ellithium.core.logging.LogLevel;
+import Ellithium.core.reporting.notification.TestResultCollectorManager;
+import io.qameta.allure.Allure;
 import org.testng.IRetryAnalyzer;
 import org.testng.ITestResult;
 import Ellithium.core.reporting.Reporter;
@@ -20,6 +22,7 @@ public class RetryAnalyzer implements IRetryAnalyzer {
                         " for test: " + methodName +
                         ", on thread: " + Thread.currentThread().getName(),
                         LogLevel.ERROR);
+                markAsRetried(iTestResult);
                 return true;
             }
         } else {
@@ -27,6 +30,16 @@ public class RetryAnalyzer implements IRetryAnalyzer {
         }
         return false;
     }
+    /** TestNG reports this attempt as skipped. The mark tells it apart from a test that did not run. */
+    private static void markAsRetried(ITestResult result) {
+        try {
+            Allure.label("retried", "true");
+            TestResultCollectorManager.getInstance().getTestResultCollector().attemptIsRetried(result);
+        } catch (Exception e) {
+            Reporter.log("The attempt could not be marked as retried: " + e.getMessage(), LogLevel.WARN);
+        }
+    }
+
     public static void initRetryCount(){
         String countStr = PropertyHelper.getDataFromProperties(ConfigContext.getConfigFilePath(), "retryCountOnFailure");
         if (countStr == null) {

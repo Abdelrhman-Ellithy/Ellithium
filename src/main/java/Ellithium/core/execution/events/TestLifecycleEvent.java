@@ -62,7 +62,11 @@ public sealed interface TestLifecycleEvent permits
         }
     }
 
-    record TestSkipped(String testIdentifier, String testName, Throwable throwable, long timestamp) implements TestLifecycleEvent {
+    /** {@code retried}: the test did run, its attempt failed, and it runs again. */
+    record TestSkipped(String testIdentifier, String testName, Throwable throwable, long timestamp, boolean retried) implements TestLifecycleEvent {
+        public TestSkipped(String testIdentifier, String testName, Throwable throwable, long timestamp) {
+            this(testIdentifier, testName, throwable, timestamp, false);
+        }
         public TestSkipped(String testIdentifier, String testName, Throwable throwable) {
             this(testIdentifier, testName, throwable, System.currentTimeMillis());
         }

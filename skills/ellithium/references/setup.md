@@ -77,7 +77,7 @@ failed test, remove that line.
 Run `mvn clean test` once. It creates:
 
 - `src/main/resources/properties/`: the settings files
-- `Test-Output/`: reports, logs, screenshots and videos
+- `Test-Output/`: reports, logs, screenshots and videos. `-Dellithium.output.directory=<folder>` changes it for one run
 - `.claude/skills/ellithium` and `.agents/skills/ellithium`: this skill, if it is not there yet
 
 ## Database libraries
