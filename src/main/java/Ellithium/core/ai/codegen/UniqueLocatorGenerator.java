@@ -57,7 +57,7 @@ public final class UniqueLocatorGenerator {
         String name = attr(el, "name");
         if (isPresent(name)) addMobile(out, AppiumBy.accessibilityId(name), "name", W_NAME, Ellithium.core.ai.locators.LocatorTechniques.looksDynamic(name));
         String text = attr(el, "text");
-        if (isPresent(text)) {
+        if (isPresent(text) && Ellithium.core.ai.internal.LocatorText.fitsUiAutomator(text)) {
             addMobile(out, AppiumBy.androidUIAutomator("new UiSelector().text(\"" + Ellithium.core.ai.internal.LocatorText.uiAutomatorText(text) + "\")"),
                     "ui-text", W_CSS, false);
         }

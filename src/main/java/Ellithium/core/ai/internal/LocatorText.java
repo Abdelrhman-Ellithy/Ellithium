@@ -5,12 +5,15 @@ public final class LocatorText {
     private LocatorText() {}
 
     /**
-     * Text placed inside a UiAutomator string literal ({@code new UiSelector().text("...")}): backslash and double quote escaped, so a
-     * label containing them yields a valid selector instead of a broken one. Text without them is returned unchanged.
+     * Text placed inside a UiAutomator string literal ({@code new UiSelector().text("...")}). The Android driver does not read it like
+     * Java: only {@code \"} stands for a double quote, and every other backslash is taken as it is, so a backslash must not be doubled.
      */
     public static String uiAutomatorText(String text) {
-        if (text == null) return "";
-        if (text.indexOf('\\') < 0 && text.indexOf('"') < 0) return text;
-        return text.replace("\\", "\\\\").replace("\"", "\\\"");
+        return text == null ? "" : text.replace("\"", "\\\"");
+    }
+
+    /** False for a text with a backslash at its end: the driver would take the closing quote as a part of the text. */
+    public static boolean fitsUiAutomator(String text) {
+        return text != null && !text.endsWith("\\");
     }
 }

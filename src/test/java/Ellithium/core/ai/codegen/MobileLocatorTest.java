@@ -53,4 +53,18 @@ public class MobileLocatorTest {
         Assert.assertNotNull(xp, "a text-only native element must still get an XPath candidate");
         Assert.assertEquals(xp.javaExpression(), "By.xpath(\"//android.widget.Button[@text='Login']\")");
     }
+
+    @Test
+    public void aTextThatEndsWithABackslashIsLeftToXpath() {
+        WebElement el = mock(WebElement.class);
+        when(el.getAttribute("class")).thenReturn("android.widget.TextView");
+        when(el.getAttribute("text")).thenReturn("C:\\temp");
+        List<LocatorCandidate> inside = UniqueLocatorGenerator.rankMobile(el, by -> 1);
+        Assert.assertTrue(byTier(inside, "ui-text").javaExpression().contains("text(\\\"C:\\\\temp\\\")"), byTier(inside, "ui-text").javaExpression());
+
+        when(el.getAttribute("text")).thenReturn("C:\\");
+        List<LocatorCandidate> atTheEnd = UniqueLocatorGenerator.rankMobile(el, by -> 1);
+        Assert.assertNull(byTier(atTheEnd, "ui-text"), "the driver cannot read this text in a UiSelector");
+        Assert.assertNotNull(byTier(atTheEnd, "xpath-text"));
+    }
 }
